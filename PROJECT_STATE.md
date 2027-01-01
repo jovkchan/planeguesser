@@ -239,6 +239,7 @@
   - `cargo test --workspace` 135 通过（14 个 test binary 全 ok）；`cargo clippy --workspace --all-targets -- -D warnings` 零警告；`tsc --noEmit` + `npm run build` 通过。
   - CI run `53166293955`（`2600f35`）三平台 success（Windows / Android / macOS universal）。
   - CI run `53170029316`（`53a089f`）：Android success、Windows success、macOS 排队中（免费额度）。
+  - CI run `53170849165`（`0325cf6`，仅文档改动）：Android success、Windows success、macOS 仍在排队（免费额度）。上一轮含全部代码的 `53166293955`（`2600f35`）macOS universal 已 success。
   - **真机双机实测 `wb18` 全部通过**（Windows 测试实例 9224 + 安卓平板 9333，均装最新构建）：
     - 发现：`discovery 0: W peers=1, A peers=1`；
     - 房间卡片：`202785 / 1/2 人 · 经典制 / 等待准备 / 加入`；
