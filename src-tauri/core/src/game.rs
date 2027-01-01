@@ -170,7 +170,9 @@ impl Mark {
 pub enum Phase {
     /// 双方各自部署（画三架飞机并封存机库）。
     Deploying,
-    /// 双方都已封存，等待掷骰定先手。
+    /// 双方都已封存，进入「准备倒计时」（各端同步 5 秒），倒计时结束后掷骰定先手。
+    Ready,
+    /// 等待掷骰定先手（人机模式由按钮触发，联机紧接着 Ready 之后）。
     Rolling,
     /// 对战中：`turn` 指向当前行动方。
     Playing,
@@ -516,8 +518,18 @@ impl Game {
         }
         st.sealed = true;
         if self.sides.iter().all(|s| s.sealed) {
-            self.phase = Phase::Rolling;
+            self.phase = Phase::Ready;
         }
+        Ok(())
+    }
+
+    /// 结束准备倒计时：Ready → Rolling（仅两套规则通用）。
+    /// 联机在 5 秒倒计时归零后调用，随后立刻 `apply_dice` 定先手。
+    pub fn begin_roll(&mut self) -> Result<(), GameError> {
+        if self.phase != Phase::Ready {
+            return Err(GameError::WrongPhase(self.phase));
+        }
+        self.phase = Phase::Rolling;
         Ok(())
     }
 
@@ -962,6 +974,7 @@ mod internal_tests {
             }
             g.seal(s).unwrap();
         }
+        g.begin_roll().unwrap();
         let dice = if first == 0 { (6, 1) } else { (1, 6) };
         assert_eq!(g.apply_dice(dice.0, dice.1).unwrap(), Some(first));
         g
@@ -1112,6 +1125,7 @@ mod internal_tests {
             }
             g.seal(s).unwrap();
         }
+        g.begin_roll().unwrap();
         assert_eq!(g.apply_dice(6, 1).unwrap(), Some(0));
         g.sides[0].score = 50;
         let r = g.fire(0, p(5, 5), Weapon::Cannon).unwrap();

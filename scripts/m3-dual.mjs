@@ -237,6 +237,21 @@ log("掷骰阶段红字 A/B:", JSON.stringify(errA), JSON.stringify(errB));
 await B.shot("m3d-14-b-opponent-sealed");
 
 assert(await B.clickByText("封存机库"), "B 封存机库按钮不可用");
+// 双方都封存后：先同步出现「准备倒计时」浮层（Ready 事件），倒计时归零才出现掷骰卡
+await A.waitFor(`!!document.querySelector('.ready-card')`, 6000, "A 看到准备倒计时");
+await B.waitFor(`!!document.querySelector('.ready-card')`, 6000, "B 看到准备倒计时");
+const readyA = await A.text(".ready-card");
+const readyB = await B.text(".ready-card");
+log("A 准备倒计时:", readyA, "| B:", readyB);
+assert(/双方已就绪/.test(readyA) && /双方已就绪/.test(readyB), "两端未显示双方已就绪");
+const countA = Number((await A.text(".ready-card .rd-count")) || "0");
+const countB = Number((await B.text(".ready-card .rd-count")) || "0");
+log("倒计时读数 A/B:", countA, countB);
+assert(countA >= 1 && countA <= 5 && countB >= 1 && countB <= 5, "倒计时读数不在 1–5 秒范围");
+assert(Math.abs(countA - countB) <= 1, `两端倒计时不同步：A=${countA} B=${countB}`);
+await A.shot("m3d-14c-a-ready-countdown");
+await B.shot("m3d-14c-b-ready-countdown");
+
 await B.waitFor(`!!document.querySelector('.dice-card')`, 8000, "B 看到掷骰卡");
 await A.waitFor(`!!document.querySelector('.dice-card')`, 8000, "A 看到掷骰卡");
 await A.waitFor(`!!document.querySelector('.dice-card .md-banner.yes')`, 5000, "A 掷骰结果出现");
@@ -252,7 +267,17 @@ await clickIn(A, ".dice-card .md-btn");
 await clickIn(B, ".dice-card .md-btn");
 await A.waitFor(`!document.querySelector('.dice-card')`, 4000, "A 进入对战");
 await B.waitFor(`!document.querySelector('.dice-card')`, 4000, "B 进入对战");
-await sleep(600);
+// 先手飘屏横幅：两端各显示一条（你/对手先手）
+await A.waitFor(`!!document.querySelector('.turn-banner')`, 3000, "A 先手横幅");
+const banA = await A.text(".turn-banner");
+const banB = await B.text(".turn-banner");
+log("先手横幅 A:", banA, "| B:", banB);
+assert(/先手/.test(banA) && /先手/.test(banB), "两端未出现先手横幅");
+assert(banA !== banB, `先手横幅两端应相反：${banA} / ${banB}`);
+assert((banA.includes("你先手") && banB.includes("对手先手")) || (banA.includes("对手先手") && banB.includes("你先手")), "先手横幅文案不互斥");
+await A.shot("m3d-15c-a-turn-banner");
+await B.shot("m3d-15c-b-turn-banner");
+await sleep(2000);
 log("A 对战 HUD:", await hud(A));
 log("B 对战 HUD:", await hud(B));
 const toastA = await A.evaluate(`document.querySelector('.game-toast')?.innerText || ''`);

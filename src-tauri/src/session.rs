@@ -183,17 +183,23 @@ impl Session {
 
     /// 封存人类机库；随后用同一套合法摆法给机器人随机布阵并封存。
     /// 机器人的布局在人类封存之后才生成，不读取人类布局。
+    /// 人机没有联机的 5 秒准备倒计时，封存后直接进入掷骰阶段。
     pub fn seal(&mut self) -> Result<(), String> {
         self.game.seal(HUMAN).map_err(|e| e.to_string())?;
         let layout = random_layout(&mut self.rng);
         for pl in layout {
             self.game.place(BOT, pl).map_err(|e| e.to_string())?;
         }
-        self.game.seal(BOT).map_err(|e| e.to_string())
+        self.game.seal(BOT).map_err(|e| e.to_string())?;
+        self.game.begin_roll().map_err(|e| e.to_string())?;
+        Ok(())
     }
 
     /// 掷两颗骰子定先手；平手返回 `first = None`，可继续掷。
     pub fn roll(&mut self) -> Result<RollResult, String> {
+        if self.game.phase() == Phase::Ready {
+            self.game.begin_roll().map_err(|e| e.to_string())?;
+        }
         let (a, b) = roll_dice(&mut self.rng);
         let first = self.game.apply_dice(a, b).map_err(|e| e.to_string())?;
         Ok(RollResult {

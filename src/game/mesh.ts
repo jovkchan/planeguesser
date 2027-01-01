@@ -123,6 +123,7 @@ export type RoomEvent =
   | { kind: "deploy_ack" }
   | { kind: "deploy_error"; reason: string }
   | { kind: "opponent_deployed" }
+  | { kind: "ready"; ms: number }
   | { kind: "dice"; a: number; b: number; first: number }
   | { kind: "shot"; report: ShotReport; view: SeatView; ammo: string }
   | { kind: "fire_err"; reason: string }

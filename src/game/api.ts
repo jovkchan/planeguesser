@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 /** 与 gws-core 的 serde 拼写保持一致（见 core/tests/game_rules.rs::wire_enum_spellings_are_stable）。 */
 export type Ruleset = "structural" | "classic";
 export type BotKind = "blind" | "chase" | "sharp";
-export type Phase = "deploying" | "rolling" | "playing" | "finished";
+export type Phase = "deploying" | "ready" | "rolling" | "playing" | "finished";
 export type Weapon = "ammo" | "cannon";
 export type Part = "nose" | "wing" | "fuselage" | "tail";
 export type Dir = "up" | "right" | "down" | "left";

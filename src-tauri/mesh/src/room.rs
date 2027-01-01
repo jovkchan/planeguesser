@@ -47,6 +47,10 @@ const PING_EVERY: Duration = Duration::from_secs(3);
 const DEAD_AFTER: Duration = Duration::from_secs(12);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// 双方就绪后的同步准备倒计时（毫秒）。主机在发 `Ready` 后与加入者同时开始计时，
+/// 归零才掷骰并发 `Dice`，保证两台设备的「准备 → 倒计时 → 先手」节奏一致。
+pub const READY_MS: u32 = 5000;
+
 pub fn valid_room_code(code: &str) -> bool {
     code.len() == 6 && code.bytes().all(|b| b.is_ascii_digit())
 }
@@ -112,6 +116,8 @@ pub enum RoomEvent {
     DeployAck,
     DeployError { reason: String },
     OpponentDeployed,
+    /// 双方就绪，开始同步准备倒计时（毫秒）。
+    Ready { ms: u32 },
     Dice { a: u8, b: u8, first: u8 },
     Shot { report: ShotReport, view: SeatView, ammo: String },
     FireErr { reason: String },
@@ -216,6 +222,8 @@ struct HostShared {
     state: Mutex<HostState>,
     stop: AtomicBool,
     next_conn: AtomicU64,
+    /// 双方已就绪、倒计时线程已启动（防重复触发）。
+    ready_started: AtomicBool,
 }
 
 fn lock_state(shared: &HostShared) -> Result<std::sync::MutexGuard<'_, HostState>, String> {
@@ -233,40 +241,85 @@ impl HostShared {
         }
     }
 
-    /// 双方都封存且对方在场时自动掷骰（平手重掷），并把 `Dice` 发给加入者。
-    fn maybe_start(st: &mut HostState) {
-        if st.game.phase() != Phase::Rolling || st.client.is_none() {
-            return;
-        }
-        let (a, b, first) = {
-            let mut rng = rand::thread_rng();
-            loop {
-                let a: u8 = rng.gen_range(1..=6);
-                let b: u8 = rng.gen_range(1..=6);
-                if a != b {
-                    break (a, b, if a > b { 0u8 } else { 1u8 });
-                }
+    /// 客户端断开：清掉链接、重置对局（仍允许重新加入）、写 Left 事件。
+    fn drop_client(shared: &HostShared, conn_id: u64, reason: String) {
+        drop_client_after_disconnect(shared, conn_id, reason);
+    }
+
+    /// 倒计时线程调用：掷骰定先手（平手重掷直到分出大小）。
+    fn roll_dice_now(shared: &Arc<HostShared>) -> bool {
+        loop {
+            if shared.stop.load(Ordering::SeqCst) {
+                return false;
             }
-        };
-        if st.game.apply_dice(a, b).ok().flatten().is_none() {
+            let Ok(mut st) = shared.state.lock() else { return false };
+            if st.game.phase() != Phase::Ready || st.client.is_none() {
+                return false;
+            }
+            if st.game.begin_roll().is_err() {
+                return false;
+            }
+            let (a, b) = {
+                let mut rng = rand::thread_rng();
+                loop {
+                    let a: u8 = rng.gen_range(1..=6);
+                    let b: u8 = rng.gen_range(1..=6);
+                    if a != b {
+                        break (a, b);
+                    }
+                }
+            };
+            let first = if a > b { 0u8 } else { 1u8 };
+            match st.game.apply_dice(a, b) {
+                Ok(Some(_)) => {
+                    if let Ok(v1) = seat_view(&st.game, 1) {
+                        Self::send_to_client(
+                            &st,
+                            RoomMsg::Dice {
+                                a,
+                                b,
+                                first: norm_side(first, 1),
+                                view: v1,
+                            },
+                        );
+                        st.events.push(RoomEvent::Dice {
+                            a,
+                            b,
+                            first: norm_side(first, 0),
+                        });
+                        return true;
+                    }
+                    return false;
+                }
+                Ok(None) => continue, // 平手：再掷一次
+                Err(_) => return false,
+            }
+        }
+    }
+
+    /// 双方都封存且对方在场时进入「准备倒计时」：先发 `Ready{ms}`，等倒计时归零再掷骰。
+    /// 倒计时期间若对方离开、房间关闭则取消。
+    fn maybe_start(shared: &Arc<HostShared>, st: &mut HostState) {
+        if st.game.phase() != Phase::Ready || st.client.is_none() {
             return;
         }
-        let Ok(v1) = seat_view(&st.game, 1) else { return };
-        let Ok(_v0) = seat_view(&st.game, 0) else { return };
-        Self::send_to_client(
-            st,
-            RoomMsg::Dice {
-                a,
-                b,
-                first: norm_side(first, 1),
-                view: v1,
-            },
-        );
-        st.events.push(RoomEvent::Dice {
-            a,
-            b,
-            first: norm_side(first, 0),
-        });
+        if shared.ready_started.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        // 先发 Ready 给加入者，并写主机事件
+        Self::send_to_client(st, RoomMsg::Ready { ms: READY_MS });
+        st.events.push(RoomEvent::Ready { ms: READY_MS });
+        // 启动倒计时线程（归零后用房间锁掷骰）
+        let sh = Arc::clone(shared);
+        let _ = thread::Builder::new()
+            .name("gws-room-ready".into())
+            .spawn(move || {
+                thread::sleep(Duration::from_millis(READY_MS as u64));
+                if sh.stop.load(Ordering::SeqCst) {
+                    return;
+                }
+                HostShared::roll_dice_now(&sh);
+            });
     }
 
     /// 对方在部署阶段离开：重置对局到只剩房主自己的已封存布局，房间重新可加入。
@@ -326,6 +379,7 @@ impl Room {
             }),
             stop: AtomicBool::new(false),
             next_conn: AtomicU64::new(1),
+            ready_started: AtomicBool::new(false),
         });
         let s2 = Arc::clone(&shared);
         let handle = thread::Builder::new()
@@ -437,7 +491,7 @@ impl Room {
         {
             HostShared::send_to_client(&st, RoomMsg::Sync { view: v1 });
         }
-        HostShared::maybe_start(&mut st);
+        HostShared::maybe_start(&self.shared, &mut st);
         Ok(())
     }
 
@@ -697,22 +751,21 @@ fn client_loop(
         }
     }
     // 清理：只有仍是当前客户端时才移除并广播离开事件
-    let mut gone = false;
+    HostShared::drop_client(&shared, conn_id, reason.unwrap_or_else(|| "对方已断开".into()));
+}
+
+/// 客户端断开（或开局前掉线）：清掉链接、重置对局（仍允许重新加入）、写 Left 事件。
+/// 开局后 `reset` 不还原已封存的对局；房主端展示离开浮层即可。
+fn drop_client_after_disconnect(shared: &HostShared, conn_id: u64, reason: String) {
     if let Ok(mut st) = shared.state.lock() {
         let mine = st.client.as_ref().map(|c| c.conn_id == conn_id).unwrap_or(false);
         if mine {
             st.client = None;
-            gone = true;
             if !shared.stop.load(Ordering::SeqCst) && st.game.phase() == Phase::Deploying {
                 HostShared::reset_for_new_client(&mut st);
             }
-            st.events.push(RoomEvent::Left {
-                reason: reason.unwrap_or_else(|| "对方已断开".into()),
-            });
+            st.events.push(RoomEvent::Left { reason });
         }
-    }
-    if gone {
-        // 客户端断开后无需其它操作
     }
 }
 
@@ -756,7 +809,7 @@ fn handle_deploy_submit(
     if let Ok(v1) = seat_view(&st.game, 1) {
         HostShared::send_to_client(&st, RoomMsg::Sync { view: v1 });
     }
-    HostShared::maybe_start(&mut st);
+    HostShared::maybe_start(shared, &mut st);
 }
 
 fn handle_client_fire(
@@ -1096,6 +1149,9 @@ fn reader_loop(shared: Arc<ClientShared>, mut ws: Ws, mut conn: SecureConn, rx: 
                     RoomMsg::Dice { a, b, first, view } => {
                         st.view = view;
                         st.events.push(RoomEvent::Dice { a, b, first });
+                    }
+                    RoomMsg::Ready { ms } => {
+                        st.events.push(RoomEvent::Ready { ms });
                     }
                     RoomMsg::Shot { report, view, ammo } => {
                         st.view = view.clone();

@@ -193,3 +193,16 @@
 - 文档：`docs/工位空袭_新玩法研究_指向制_v0.1.md` 追加 §9 结论（指向制不落地 + 候选数依据）；`README.md` 默认玩法说明同步；`scripts/dialog-redesign.mjs` 改为断言默认选中「经典制 + 普通·追打」并反向验证切到结构损伤制；新增 `scripts/classic-default.mjs`。
 - 验证：`cargo test --workspace` 134 通过（Rust 仅改注释）；`tsc --noEmit` 通过；release `gongwei-kongxi.exe` 6,572,032 字节（2027-01-01 20:15）；真实窗口 `classic-default` CLASSIC DEFAULT OK（弹窗默认经典制、布阵面板「经典制」、部位说明“轻伤印记/重伤印记”无 −1/−2）、`dialog-redesign` DIALOG REDESIGN OK、`home-redesign` HOME REDESIGN OK；截图 `ui-shots/wb12/`。
 - 待定：经典制暂沿用旧积分表（轻伤 +5 / 重伤 +10 / 击毁 +20，憋屈分 +2/+5/+10；大招门槛 190、上限 240、3×3），《积分重设计》待与新玩法一并决定。
+
+## 2027-01-01 22:16 · 对战交互优化：同步准备倒计时 + 先手公布 + 回合提示
+
+- 需求：双方都进入对战后应有 5 秒同步倒计时；双方状态互通（已就绪/等待）；倒计时结束屏幕飘出「先手」（另一端为等待）；谁该出手都要提示。
+- 核心（`src-tauri/core/src/game.rs`）：`Phase` 增加 `Ready`；`Game::seal` 双方都封存后进入 `Ready`（原 `Rolling`），新增 `Game::begin_roll()`（Ready→Rolling）；`session.rs` 人机封存后直接 `begin_roll()`（无倒计时）；`sim.rs` / `game_rules.rs` / `proto.rs` / 内部测试辅助同步走 `begin_roll()`。
+- 联机（`src-tauri/mesh/src/room.rs`）：`READY_MS = 5000`；`HostShared` 新增 `ready_started: AtomicBool`；`maybe_start` 改为进入准备倒计时——发 `RoomMsg::Ready{ms}` + `RoomEvent::Ready{ms}`，起 `gws-room-ready` 线程等 5000ms 后 `begin_roll()` + 掷骰（平手自动重掷）+ 推 `Dice`（归一化视角）；`client_loop` 拆出 `drop_client_after_disconnect`；`reader_loop` 处理 `Ready` 事件；`proto.rs` 新增 `RoomMsg::Ready{ms}`；`RoomEvent::Ready{ms}`；新增集成测试 `both_ready_triggers_synchronized_countdown_before_dice`（倒计时中仍 Ready、无 Dice；归零后两端 Playing）。
+- 前端（`src/game/GameScreen.tsx`、`src/game/mesh.ts`、`src/game/api.ts`、`src/game.css`）：
+  - `Phase` 增加 `"ready"`；`RoomEvent` 增加 `ready`；联机收到 `Ready` 即弹出居中「双方已就绪」倒计时浮层（`.ready-card`：大数字 `5→1` + 像素进度条 + 副标），HUD 同步显示「准备 · 倒计时 / 准备 N」；
+  - 倒计时归零主机发 `Dice`：两端骰卡翻滚定格后约 0.7s 自动收起（无需点“开始对战”），同时飘出「你先手 / 对手先手」横幅（`.turn-banner`，3000ms）；人机保留“开始对战”按钮；
+  - 回合切换（`actions:turn` 变化）飘「轮到你了 / {对手}回合」；
+  - `styles` 新增 `.ready-card/.rd-count/.rd-bar/.rd-timer/.turn-banner`。
+- 验证：`cargo test --workspace` 135 通过（含新增联机倒计时测试）；`cargo clippy --workspace --all-targets -- -D warnings` 零警告；`tsc --noEmit` + `npm run build` 通过；真实双机（Windows 测试实例 + 安卓平板）`wb17`：两端 Ready 出现差 < 50ms、倒计时读数逐秒一致（5·4·3·2·1）、倒计时约 5.0s、两端骰卡同时出现、自动收起后横幅互补（A「你先手」/ W「对手先手」）、开炮后回合提示（A「轮到你了」/ W「工位005回合」）；截图 `ui-shots/wb17/`；release `gongwei-kongxi.exe` 6,579,200 字节（22:14）、Android debug APK 319,304,370 字节（22:14）。
+- 备忘：Android debug APK 走 CI 构建（.github/workflows/build.yml）尚未推送本轮改动；GitHub Actions 第一次多端构建结果：Windows success / Android success（修 setup-android@v3→v4 后），macOS 仍在排队（free minutes 限制）。

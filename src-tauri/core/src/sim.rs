@@ -454,6 +454,7 @@ pub fn play_game(seed: u64, cfg: &SimConfig) -> GameOutcome {
         }
         game.seal(side).expect("三架飞机齐备");
     }
+    game.begin_roll().expect("准备倒计时结束后进入掷骰");
 
     loop {
         let (a, b) = roll_dice(&mut dice_rng);

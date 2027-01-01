@@ -317,6 +317,16 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
   const [diceShow, setDiceShow] = useState(false);
   const [diceDecided, setDiceDecided] = useState(false);
   const [diceRes, setDiceRes] = useState<{ a: number; b: number; first: number } | null>(null);
+  /** 联机掷骰后点了「开始对战」：本端进入等待/出手阶段。 */
+  const [battleArmed, setBattleArmed] = useState(false);
+  /** 联机「准备倒计时」：收到 Ready 事件开始，到 Dice 事件（掷骰结果）结束。 */
+  const [readyT0, setReadyT0] = useState<number | null>(null);
+  const [readyMs, setReadyMs] = useState(0);
+  const [readyLeft, setReadyLeft] = useState(0);
+  /** 飘屏横幅：「你先手 / 对手先手 / 轮到你了 / 对手回合」。 */
+  const [banner, setBanner] = useState<{ id: number; text: string; tone: "you" | "opp" } | null>(null);
+  const bannerIdRef = useRef(0);
+  const bannerTimer = useRef<number | null>(null);
   const [leftMsg, setLeftMsg] = useState<string | null>(null);
 
   // 联机对手信息（房主端从 peer 取，加入者端从 joined 取）
@@ -399,6 +409,10 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
     setClearArmed(false);
     setRolling(false);
     setDice(null);
+    setReadyT0(null);
+    setReadyMs(0);
+    setReadyLeft(0);
+    setBattleArmed(false);
     setPending(null);
     setFlight(null);
     setFlash(null);
@@ -432,6 +446,50 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
       if (stampTimer.current !== null) window.clearTimeout(stampTimer.current);
     };
   }, [runId, ruleset, botKind]);
+
+  // 联机「准备倒计时」：收到 Ready 后每 100ms 刷新剩余毫秒；倒计时归零等 Dice 事件
+  useEffect(() => {
+    if (readyT0 === null) return;
+    const t = window.setInterval(() => {
+      const left = Math.max(0, readyMs - (Date.now() - readyT0));
+      setReadyLeft(left);
+    }, 100);
+    return () => window.clearInterval(t);
+  }, [readyT0, readyMs]);
+
+  // 联机：掷骰结果定格后自动收起骰卡、直接进入对战（无需再点“开始对战”），
+  // 随后先手横幅从棋盘上方飘出（两端同一时刻收到 Dice，文案互补）。
+  useEffect(() => {
+    if (!isOnline) return;
+    if (!diceShow) return;
+    if (!diceDecided || !diceRes) return;
+    const t = window.setTimeout(() => {
+      setDiceShow(false);
+      setBattleArmed(true);
+      const mine = diceRes.first === HUMAN;
+      showBanner(mine ? "你先手" : "对手先手", mine ? "you" : "opp", 3000);
+    }, 700);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOnline, diceShow, diceDecided, diceRes]);
+
+  // 联机掷骰结果定格后，两端自动飘出先手横幅（你先手 / 对手先手），不用等点“开始对战”
+  // 回合提示：进入对战（playing）后，轮到谁就飘一条横幅
+  const lastTurnKeyRef = useRef<string>("");
+  useEffect(() => {
+    if (!view || view.phase !== "playing") {
+      lastTurnKeyRef.current = "";
+      return;
+    }
+    const key = `${view.actions}:${view.turn}`;
+    if (lastTurnKeyRef.current === key) return;
+    const firstTime = lastTurnKeyRef.current === "";
+    lastTurnKeyRef.current = key;
+    const onMine = view.turn === HUMAN;
+    // 开局第一条由「先手」横幅负责，避免同时飘两条
+    if (firstTime) return;
+    showBanner(onMine ? "轮到你了" : `${foeName}回合`, onMine ? "you" : "opp", 1500);
+  }, [view, foeName]);
 
   // 联机：没有炮弹动画在播时，采用服务器最新视野（封存、掷骰、回合切换都由它同步）
   useEffect(() => {
@@ -823,6 +881,7 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
       },
     ]);
     setView(p.view);
+    showBanner(p.first === HUMAN ? "你先手" : "机器人先手", p.first === HUMAN ? "you" : "opp", 2200);
   };
 
   // ---------- 开炮 ----------
@@ -1159,6 +1218,16 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
     }, 900);
   };
 
+  /** 飘屏横幅：显示 1.6 秒后自动消失。 */
+  const showBanner = (text: string, tone: "you" | "opp" = "you", ms = 1600) => {
+    const id = ++bannerIdRef.current;
+    setBanner({ id, text, tone });
+    if (bannerTimer.current !== null) window.clearTimeout(bannerTimer.current);
+    bannerTimer.current = window.setTimeout(() => {
+      setBanner((b) => (b && b.id === id ? null : b));
+    }, ms);
+  };
+
   const dispatchRoomEvent = (ev: RoomEvent) => {
     switch (ev.kind) {
       case "client_joined":
@@ -1173,7 +1242,16 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
         setSealPending(false);
         setErr(`布阵被拒绝：${ev.reason}`);
         break;
+      case "ready": {
+        // 双方都就绪：同步倒计时（毫秒，主机下发）
+        setReadyT0(Date.now());
+        setReadyMs(ev.ms);
+        setReadyLeft(ev.ms);
+        pushLog([{ left: "", right: "双方已就绪，准备倒计时开始…", tone: "sys" }]);
+        break;
+      }
       case "dice":
+        setReadyT0(null);
         runOnlineDice(ev.a, ev.b, ev.first);
         break;
       case "shot":
@@ -1241,6 +1319,7 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
     if (isOnline) {
       if (!diceDecided || !diceRes) return;
       setDiceShow(false);
+      setBattleArmed(true);
       pushLog([
         {
           left: "",
@@ -1448,7 +1527,9 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
     ? ""
     : view.phase === "deploying"
       ? "布阵 · 01 / 02"
-      : view.phase === "rolling"
+      : view.phase === "ready"
+        ? "准备 · 倒计时"
+        : view.phase === "rolling"
         ? "掷骰 · 定先手"
         : view.phase === "playing"
           ? `第 ${roundNo} 回合`
@@ -1466,7 +1547,11 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
           : planes.length >= 3
             ? "可以封存"
             : "绘制中"
-      : view.phase === "rolling"
+      : view.phase === "ready"
+        ? readyT0 !== null
+          ? `准备 ${Math.ceil(readyLeft / 1000)}`
+          : "准备就绪"
+        : view.phase === "rolling"
         ? pending
           ? pending.first === HUMAN
             ? "你先手"
@@ -1484,7 +1569,9 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
     ? ""
     : view.phase === "finished"
       ? "对局结束"
-      : view.phase === "rolling"
+      : view.phase === "ready"
+        ? "双方已就绪，稍后掷骰定先手"
+        : view.phase === "rolling"
         ? "等待掷骰定先手"
         : myTurn
         ? busy
@@ -1578,7 +1665,9 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
   const diceBtn = rolling
     ? "翻滚中…"
     : decided
-      ? "开始对战 ▶"
+      ? isOnline
+        ? "即将开战…"
+        : "开始对战 ▶"
       : tie
         ? "再掷一次 ▶"
         : isOnline
@@ -1597,7 +1686,7 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
 
   return (
     <div className="gs-root">
-      <div className="gs" style={fitStyle} ref={gsRef}>
+      <div className={"gs" + (battleArmed ? " armed" : "")} style={fitStyle} ref={gsRef}>
         {/* ===== 顶部 HUD ===== */}
         <header className="hud">
           <div className="hud-player">
@@ -1803,7 +1892,7 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
                   <div className="dp-head">
                     <div>
                       <div className="dp-title">{view.sealed ? "机库已封存" : "正在封存机库…"}</div>
-                      <div className="dp-sub">三架士字机已加密封存 · 双方都封存后自动掷骰定先手</div>
+                      <div className="dp-sub">三架士字机已加密封存 · 双方都封存后同步倒计时，再掷骰定先手</div>
                     </div>
                     <div className="dp-progress">3 / 3 架</div>
                   </div>
@@ -1833,7 +1922,7 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
                         </span>
                       </div>
                       <div className={"sw-step" + (view.sealed && view.enemy_sealed ? " go" : "")}>
-                        <b>③ 掷骰</b>
+                        <b>③ 准备 → 掷骰</b>
                         <span>{view.sealed && view.enemy_sealed ? "即将开始…" : "等双方封存"}</span>
                       </div>
                     </div>
@@ -2373,6 +2462,28 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
 
         {/* ===== PixiJS 特效层（炮弹 / 太空人翻滚 / 星屑 / 3×3 连爆），不拦截点击 ===== */}
         <canvas ref={fxCanvasRef} className="fx-canvas" width={1280} height={720} aria-hidden="true" />
+
+        {/* ===== 浮层：准备倒计时（联机双方都就绪后 5 秒同步倒计时） ===== */}
+        {isOnline && readyT0 !== null && view.phase === "ready" ? (
+          <div className="overlay ready-veil">
+            <div className="ready-card">
+              <div className="rd-title">双方已就绪</div>
+              <div className="rd-sub">双人同步倒计时 · 归零后掷骰定先手</div>
+              <div className="rd-count">{Math.max(0, Math.ceil(readyLeft / 1000))}</div>
+              <div className="rd-bar">
+                <i style={{ width: `${Math.max(0, Math.min(100, (readyLeft / Math.max(1, readyMs)) * 100))}%` }} />
+              </div>
+              <div className="rd-foot">先手公布后自动进入第 1 回合</div>
+            </div>
+          </div>
+        ) : null}
+
+        {/* ===== 飘屏横幅：先手 / 轮到谁 ===== */}
+        {banner ? (
+          <div className={"turn-banner " + banner.tone} key={banner.id}>
+            {banner.text}
+          </div>
+        ) : null}
 
         {/* ===== 浮层：掷骰 ===== */}
         {(isOnline ? diceShow : view.phase === "rolling") ? (

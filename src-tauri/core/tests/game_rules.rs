@@ -40,6 +40,7 @@ fn with_layout(rules: Ruleset, first: u8) -> Game {
         }
         g.seal(s).unwrap();
     }
+    g.begin_roll().unwrap();
     let dice = if first == 0 { (6, 1) } else { (1, 6) };
     assert_eq!(g.apply_dice(dice.0, dice.1).unwrap(), Some(first));
     g
@@ -224,8 +225,12 @@ fn deploy_validation_and_dice_flow() {
         g.place(1, pl).unwrap();
     }
     g.seal(1).unwrap();
-    assert_eq!(g.phase(), Phase::Rolling);
+    assert_eq!(g.phase(), Phase::Ready, "双方封存后先进入 5 秒准备倒计时");
     assert_eq!(g.first_player(), None);
+    // 倒计时归零后才进入掷骰阶段
+    g.begin_roll().unwrap();
+    assert_eq!(g.phase(), Phase::Rolling);
+    assert!(g.begin_roll().is_err(), "重复 begin_roll 被拒绝");
 
     // 掷骰：平手重掷，不进入对战
     assert_eq!(g.apply_dice(3, 3), Ok(None));

@@ -411,3 +411,60 @@ fn host_shutdown_notifies_client_and_closed_room_rejects_joins() {
     );
     assert!(r.is_err());
 }
+
+#[test]
+fn both_ready_triggers_synchronized_countdown_before_dice() {
+    use gws_core::Phase;
+    use gws_mesh::room::READY_MS;
+    let host_id = Arc::new(Identity::generate());
+    let c_id = Arc::new(Identity::generate());
+    let room = host_room(&host_id, "房主", "mug", Ruleset::Classic, "112233");
+    let client = join(&room, &c_id, "挑战者", "cat", "112233").expect("join");
+    assert!(wait_until(Duration::from_secs(3), || room.peer().is_some()));
+
+    // 房主先封存：还没到准备阶段（对方未封存）
+    room.host_deploy(layout_a().to_vec()).expect("host deploy");
+    assert_eq!(room.view().unwrap().phase, Phase::Deploying);
+
+    // 加入者封存：双方都就绪 → 主机发 Ready，进入准备倒计时（此时还没掷骰）
+    client.submit_deploy(layout_b().to_vec()).unwrap();
+    let cev = drain_until(
+        &|| client.take_events(),
+        |e| e.iter().any(|x| matches!(x, RoomEvent::Ready { .. })),
+        Duration::from_secs(2),
+    );
+    let ready_ms = cev
+        .iter()
+        .find_map(|x| match x {
+            RoomEvent::Ready { ms } => Some(*ms),
+            _ => None,
+        })
+        .expect("client should receive Ready");
+    assert_eq!(ready_ms, READY_MS);
+    assert_eq!(room.view().unwrap().phase, Phase::Ready, "倒计时中仍是 Ready，尚未掷骰");
+    assert_eq!(client.view().unwrap().phase, Phase::Ready);
+    // 倒计时期间还没有 Dice 事件
+    assert!(!cev.iter().any(|x| matches!(x, RoomEvent::Dice { .. })));
+
+    // 等倒计时归零：两端都收到 Dice 并进入对战
+    let cev2 = drain_until(
+        &|| client.take_events(),
+        |e| e.iter().any(|x| matches!(x, RoomEvent::Dice { .. })),
+        Duration::from_secs(5),
+    );
+    assert!(cev2.iter().any(|x| matches!(x, RoomEvent::Dice { .. })));
+    let hev = drain_until(
+        &|| room.take_events(),
+        |e| e.iter().any(|x| matches!(x, RoomEvent::Dice { .. })),
+        Duration::from_secs(5),
+    );
+    let host_ready = hev
+        .iter()
+        .find(|x| matches!(x, RoomEvent::Ready { .. }));
+    assert!(host_ready.is_some(), "主机端也应先收到 Ready 事件");
+    assert_eq!(room.view().unwrap().phase, Phase::Playing);
+    assert_eq!(client.view().unwrap().phase, Phase::Playing);
+
+    client.shutdown();
+    room.shutdown();
+}

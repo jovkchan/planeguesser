@@ -314,6 +314,11 @@ pub enum RoomMsg {
         first: u8,
         view: SeatView,
     },
+    /// 主机告知加入者：双方已就绪、同步准备倒计时开始（`ms` 为倒计时毫秒数）。
+    /// 收到后两台设备同时播「准备 → 倒计时 → 先手」；随后主机再发 `Dice`。
+    Ready {
+        ms: u32,
+    },
     Fire {
         cell: Pos,
         ammo: String,
@@ -559,6 +564,7 @@ mod tests {
         }
         g.seal(0).unwrap();
         g.seal(1).unwrap();
+        g.begin_roll().unwrap();
         g
     }
 
