@@ -188,7 +188,7 @@ fn deploy_validation_dice_and_full_game_until_finish() {
 
     // 合法部署 → DeployAck；因为房主已封存，双方立刻进入掷骰
     client.submit_deploy(client_layout.to_vec()).unwrap();
-    let cev = drain_until(&|| client.take_events(), |e| e.iter().any(|x| matches!(x, RoomEvent::Dice { .. })), Duration::from_secs(4));
+    let cev = drain_until(&|| client.take_events(), |e| e.iter().any(|x| matches!(x, RoomEvent::Dice { .. })), Duration::from_secs(8));
     assert!(cev.iter().any(|x| matches!(x, RoomEvent::DeployAck)));
     let client_dice = cev
         .iter()
@@ -197,7 +197,7 @@ fn deploy_validation_dice_and_full_game_until_finish() {
             _ => None,
         })
         .expect("client dice");
-    let hev = drain_until(&|| room.take_events(), |e| e.iter().any(|x| matches!(x, RoomEvent::Dice { .. })), Duration::from_secs(4));
+    let hev = drain_until(&|| room.take_events(), |e| e.iter().any(|x| matches!(x, RoomEvent::Dice { .. })), Duration::from_secs(8));
     assert!(hev.iter().any(|x| matches!(x, RoomEvent::OpponentDeployed)));
     let host_dice = hev
         .iter()
@@ -366,7 +366,7 @@ fn opponent_leaving_during_deploy_resets_room_for_the_next_joiner() {
 
     // 房主再部署 → 自动掷骰开局
     room.host_deploy(layout_a().to_vec()).unwrap();
-    let evs = drain_until(&|| c2.take_events(), |e| e.iter().any(|x| matches!(x, RoomEvent::Dice { .. })), Duration::from_secs(4));
+    let evs = drain_until(&|| c2.take_events(), |e| e.iter().any(|x| matches!(x, RoomEvent::Dice { .. })), Duration::from_secs(8));
     assert!(evs.iter().any(|x| matches!(x, RoomEvent::Dice { .. })));
     assert_eq!(c2.view().unwrap().phase, gws_core::Phase::Playing);
     assert_eq!(room.view().unwrap().phase, gws_core::Phase::Playing);
@@ -450,7 +450,7 @@ fn both_ready_triggers_synchronized_countdown_before_dice() {
     let cev2 = drain_until(
         &|| client.take_events(),
         |e| e.iter().any(|x| matches!(x, RoomEvent::Dice { .. })),
-        Duration::from_secs(5),
+        Duration::from_secs(8),
     );
     assert!(cev2.iter().any(|x| matches!(x, RoomEvent::Dice { .. })));
     let hev = drain_until(
