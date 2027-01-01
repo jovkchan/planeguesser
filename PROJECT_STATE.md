@@ -220,3 +220,35 @@
   - 茶水间房间卡片带双方准备标记：`RoomAdvert` 增 `host_ready/guest_ready`（serde default 兼容旧包）；卡片段落 7 段 `code:port:players:capacity:ruleset:hr:gr`（向后兼容 5 段）；`ChatKit` 渲染 `.rc-ready`（“双方已准备/房主已准备/等待准备”）。
   - 准备倒计时浮层改为圆形环 + 大数字 + 双方玩家状态。
 - 验证：`cargo test --workspace` 135 全绿（core 28+14+6、mesh 18+6+5、net 30+14、app 14）；`clippy --workspace --all-targets -- -D warnings` 零警告；`tsc --noEmit` + `npm run build` 通过；Windows release `gongwei-kongxi.exe` 6,585,344 字节（23:50）；已推送 `1ffd8e4` 触发 CI（run 53162005892，排队中）。本轮双机真机测（Windows+Android）因时间/网络未重跑，待下步实测。
+
+## 2027-01-02 01:10 · 真机验证（Android 平板 + Windows）与「双方各点一次掷骰子」补全
+
+- 用户要求：改完后真机验证（平板在线），GitHub 按终端类型编译并下载测试 Android 与 Windows。
+- 发现并修复的缺陷：
+  1. **规则弹窗/布阵说明仍写旧门槛**（结构损伤制「90/99」、经典制「190/240」）。`src/game/SetupDialog.tsx`（RULESET_DESC）与 `src/game/GameScreen.tsx`（lb-helpsec）改为结构损伤制 24/36、经典制 36/66（与 `CANNON_COST/SCORE_CAP/CLASSIC_CANNON_COST/CLASSIC_SCORE_CAP` 一致）。
+  2. **「双方各点一次掷骰子」此前是空的**：`RoomMsg::RollDice` 只是占位、`roll_dice_now` 在倒计时归零后自动掷完。改为真实流程：
+     - `proto.rs`：`RoomMsg::RollDice { mine }`、新增 `RoomMsg::DiceWait { host_rolled, guest_rolled }`；`RoomEvent` 新增 `DiceWait { mine, opp }`。
+     - `room.rs`：`HostState` 增 `dice_armed/dice_host_rolled/dice_guest_rolled`；倒计时归零调用 `arm_dice`（`begin_roll` + 给加入者发摆桌 `Dice{0,0,first:2}` 与 `DiceWait{false,false}`，房主端 push 摆桌 `Dice{first:2}`）；`host_roll`/`guest_roll` 记录并广播状态，**两端都掷完**才 `reveal_dice`（平手重掷、归一化视角）；`reader_loop` 处理 `RollDice` 与 `DiceWait`；`Room::host_roll()` / `RoomClient::roll_dice()` 公开方法。
+     - `netplay.rs`：`NetStore::roll_dice()` + Tauri 命令 `room_roll`（`lib.rs` 注册）；`mesh.ts` 增 `roomRoll()` 与 `dice_wait` 事件类型。
+     - `GameScreen.tsx`：`armOnlineDice()`（摆桌，等双方掷）与 `runOnlineDice()`（揭晓后翻滚定格）；`rollOnlineDice()` 改为调用 `roomRoll` 并处理事件；`diceOppArmed` 状态栏（对手已掷 · 等你 / 等待对方…）；骰卡主/副/按钮文案与底部说明改为“双方各点一次才翻牌”。
+     - `tests/room.rs`：新增 `arm_and_roll_dice` 辅助；三个旧测试改走新流程；`both_ready_triggers_synchronized_countdown_before_dice` 断言摆桌 `Dice{first:2}`、只有一方掷时不揭晓、双方各掷后揭晓同一对骰子且两端先手相反，并断言房主端也收到 `DiceWait{mine:true,opp:false}`。
+  3. **房主端收不到对方已掷的状态**（双机实测发现）：`host_roll`/`guest_roll` 原先只给加入者发 `DiceWait`，房主端自己的 `st.events` 没 push，导致房主看不到“对方已掷”。已补上两处 `st.events.push(RoomEvent::DiceWait {..})`。
+  4. **「对手已准备」飘屏盖住准备倒计时卡**（截图发现叠层）：`case "ready"` 里先清掉现有横幅（清 timer + `setBanner(null)`）再升起倒计时卡。
+  5. CI 推送插曲：代理 504 时改用 GitHub API 上传 blob 建 commit 推了远端，但上传的是本地 CRLF 文件造成 `room.rs`/`room.rs` 测试 1880 行换行伪差异；已本地转 LF 并用 `--force-with-lease` 重写为干净历史（`2600f35 → 85cd2bd → 53a089f`）。
+- 验证：
+  - `cargo test --workspace` 135 通过（14 个 test binary 全 ok）；`cargo clippy --workspace --all-targets -- -D warnings` 零警告；`tsc --noEmit` + `npm run build` 通过。
+  - CI run `53166293955`（`2600f35`）三平台 success（Windows / Android / macOS universal）。
+  - CI run `53170029316`（`53a089f`）：Android success、Windows success、macOS 排队中（免费额度）。
+  - **真机双机实测 `wb18` 全部通过**（Windows 测试实例 9224 + 安卓平板 9333，均装最新构建）：
+    - 发现：`discovery 0: W peers=1, A peers=1`；
+    - 房间卡片：`202785 / 1/2 人 · 经典制 / 等待准备 / 加入`；
+    - W 先封存 → A 在 **209ms** 内看到「对手已准备」飘屏 + HUD「对手已准备 ✓」，W 端不误报（步骤②“对手布阵中…”）；
+    - A 封存 → 两端 `Ready` 卡**同一时刻 174ms** 出现，读数均为 5，圆形环 `.rc-ring` + 双方「已就绪 ✓」；
+    - 骰卡摆桌：两端「掷骰子 ▶」+「等你掷骰… / 等你先掷」，骰面「— 点」未揭晓；
+    - W 先掷 → A 端显示「终结者 已掷 · 等你」，点数未揭晓；A 再掷 → 两端同时翻牌，横幅互补（A「你先手」/ W「对手先手」），**2.9s** 后骰卡自动收起；
+    - 对战：A `.my-turn` + HUD `▶ 轮到你了`，W `.opp-turn` + `对手思考中…`；弹药栏「再攒 36 分点亮大炮 · 战功 0 : 0」；
+    - 回合推进：翻转后 W `.my-turn`、飘屏「轮到你了 ▶」。
+  - 截图 19 张：`ui-shots/wb18/wb18-01..13-*.png`；`wb18-07-a-ready.png` 复查确认叠层已消失。
+  - CI 产物下载验证：Windows `gongwei-kongxi.exe` 6,592,000 字节 + `_x64-setup.exe` 2,802,628 + `_x64_en-US.msi` 3,641,344（启动后页面 `http://tauri.localhost/`，弹窗默认「经典制」且描述为 36/66、切结构损伤制为 24/36 —— `CI WINDOWS EXE SMOKE OK`）；Android `app-universal-debug.apk` 152,185,929 / 152,172,377 字节已卸载重装到平板并跑完整双机；上一轮 macOS universal `GongweiKongxi_0.1.0_universal.dmg` 6,682,467 + `GongweiKongxi.app.zip` 6,577,598 已下载（未在 Mac 上实跑）。
+  - 本地 release `src-tauri/target/release/gongwei-kongxi.exe` 6,597,120 字节（2027-01-02 01:00，`npm run tauri build -- --no-bundle`；安装包因代理下载 wix 失败由 CI 产出）。
+- 备注：CI 的 debug APK 与本地构建 keystore 不同，覆盖安装需先卸载旧包（测试机上每次 CI 更新 APK 都需 `adb uninstall com.gws.desktop`）；Android 默认昵称每次重装会重新生成（本轮为「摸鱼达人」「周六下午」「工位003」）。
