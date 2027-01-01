@@ -1,0 +1,158 @@
+/* 被 @ 时任务栏附近弹出的像素消息框（独立小窗口 mention-pop，372×118 逻辑像素） */
+
+body.popup-body {
+  background: #0d221c;
+  overflow: hidden;
+  user-select: none;
+  cursor: pointer;
+}
+
+.mp-root {
+  width: 100vw;
+  height: 100vh;
+  padding: 6px;
+  box-sizing: border-box;
+  background: #0d221c;
+  font-family: "Fusion Pixel 12px", "Microsoft YaHei", monospace;
+  color: #f4e8cd;
+  animation: mp-in 0.16s steps(2) both;
+}
+
+@keyframes mp-in {
+  from {
+    transform: translateY(10px);
+    opacity: 0.35;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.mp-box {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  background: #132e26;
+  border: 3px solid #07110f;
+  box-shadow: inset 0 0 0 2px #f2c14e, 4px 4px 0 rgba(0, 0, 0, 0.45);
+  display: grid;
+  grid-template-columns: 46px 1fr;
+  grid-template-rows: 1fr auto;
+  column-gap: 8px;
+  padding: 9px 10px 7px;
+  overflow: hidden;
+}
+
+.mp-box.mp-empty {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 12px 14px;
+}
+
+.mp-ava {
+  width: 44px;
+  height: 44px;
+  align-self: center;
+  border: 2px solid #07110f;
+  background: #fff3d6;
+  overflow: hidden;
+  line-height: 0;
+}
+
+.mp-ava svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.mp-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mp-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.mp-head b {
+  font-weight: normal;
+  color: #f2c14e;
+  white-space: nowrap;
+}
+
+.mp-head em {
+  font-style: normal;
+  color: #8fae9f;
+  font-size: 12px;
+  flex: 0 0 auto;
+}
+
+.mp-line {
+  font-size: 24px;
+  line-height: 1.05;
+  color: #f4e8cd;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mp-at {
+  color: #f2c14e;
+}
+
+.mp-text {
+  font-size: 12px;
+  line-height: 1.4;
+  color: #b9d2c5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mp-foot {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  line-height: 1.2;
+  color: #7f9d8f;
+  padding-bottom: 4px;
+}
+
+.mp-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 5px;
+  background: #0b1c17;
+}
+
+.mp-bar i {
+  display: block;
+  height: 100%;
+  background: #f2c14e;
+  transform-origin: left center;
+  animation: mp-shrink 6s linear forwards;
+}
+
+@keyframes mp-shrink {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}

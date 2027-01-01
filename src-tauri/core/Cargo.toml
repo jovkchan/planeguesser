@@ -1,0 +1,16 @@
+[package]
+name = "gws-core"
+version = "0.1.0"
+description = "工位空袭 - 纯规则内核（士字机几何、部署识别、两套伤害规则、积分与人间大炮、骰子与胜负）"
+edition = "2024"
+publish = false
+
+[lib]
+name = "gws_core"
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1"

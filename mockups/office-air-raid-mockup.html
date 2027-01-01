@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>工位空袭 · 效果图 v0.3</title>
+<link rel="stylesheet" href="mockup.css">
+</head>
+<body>
+
+<header class="site-head">
+  <div class="sh-top">
+    <span class="sh-kicker">设计效果图 / DESIGN MOCKUP</span>
+    <span class="sh-ver">v0.3 讨论稿 · 尚未进入开发</span>
+  </div>
+  <div class="sh-main">
+    <div class="sh-logo">
+      <div class="sh-title">工位空袭</div>
+    </div>
+    <div class="sh-chips">
+      <span>2D 像素</span><span>10×10 格子纸</span><span>3 架士字机</span><span>弹药库 + 人间大炮</span><span>端到端加密</span><span>跨网段联机</span>
+    </div>
+  </div>
+  <p class="sh-desc">把海战棋的推理，塞进一张办公室坐标纸：画三架“士”字纸飞机、掷骰抢先后，用铅笔、纸团、便便和“人间大炮”逐格轰炸。本页是供讨论的视觉与交互效果图，不是可玩版本；所有画面均为设计示意。</p>
+</header>
+
+<main class="page">
+
+  <!-- 01 对局 -->
+  <section class="shot sec" id="sec-battle" data-shot="battle">
+    <div class="sec-head">
+      <div class="sec-no">01</div>
+      <div>
+        <h2>对局画面 · 桌面端</h2>
+        <p>对开坐标纸：左侧己方机库，右侧敌方猜测；右侧栏精简为“目标 / 图例 / 弹药 / 发射”，中间留出可折叠的“战报 / 茶水间”切换面板；棋盘下方常驻聊天条，边打边聊，发言不占回合、不打断动画。</p>
+      </div>
+    </div>
+
+    <div class="fit" data-w="1280" data-h="720">
+      <div class="game-screen" id="g-battle">
+        <div class="hud">
+          <div class="hud-player">
+            <div class="avatar a-mug" data-avatar="mug" data-scale="4"></div>
+            <div class="hp-info">
+              <div class="hp-name">摸鱼专员·阿工 <span class="you-tag">你</span></div>
+              <div class="hp-pips" id="pips-left"></div>
+            </div>
+          </div>
+          <div class="hud-center">
+            <div class="turn-round">第 18 回合</div>
+            <div class="turn-now">你的回合</div>
+          </div>
+          <div class="hud-player right">
+            <div class="hp-info align-r">
+              <div class="hp-name">表格侠·老王</div>
+              <div class="hp-pips" id="pips-right"></div>
+            </div>
+            <div class="avatar a-cat" data-avatar="cat" data-scale="4"></div>
+            <button class="hud-chat" type="button"><span class="hud-chat-ico" data-icon="chat"></span>茶水间 <b>5</b><i class="dot"></i></button>
+          </div>
+        </div>
+
+        <div class="stage">
+          <div class="wall-strip"></div>
+
+          <div class="boards">
+            <div class="board-card">
+              <div class="bc-head">
+                <div class="bc-title">己方机库 <span class="bc-en">YOUR FLEET</span></div>
+                <div class="bc-tag ok">已封存</div>
+              </div>
+              <div class="board-frame"><div id="own-board"></div></div>
+              <div class="bc-foot"><span class="keycap">CapsLock</span> 隐去 / 显示己方飞机 <span class="foot-r">敌方已开炮 9 发</span></div>
+            </div>
+
+            <div class="board-card enemy">
+              <div class="bc-head">
+                <div class="bc-title">敌方坐标 <span class="bc-en">TARGET GRID</span></div>
+                <div class="bc-tag hit">命中 4 / 9</div>
+              </div>
+              <div class="board-frame"><div id="enemy-board"></div></div>
+              <div class="bc-foot"><span class="keycap">点击</span> 选格 <span class="keycap">Enter</span> 发射 <span class="foot-r">已击落 1 架</span></div>
+            </div>
+          </div>
+
+          <aside class="side">
+            <div class="panel target-card compact">
+              <div class="tc-main">
+                <div>
+                  <div class="tc-lab">当前目标 / TARGET</div>
+                  <div class="tc-sub">点棋盘选格 · Enter 发射</div>
+                </div>
+                <div class="tc-coord" id="tc-coord">F7</div>
+              </div>
+            </div>
+
+            <div class="panel paper legend-card slim">
+              <div class="legend-row">
+                <div class="lg-item" title="击毁：命中机头，或损伤累计归零"><span class="mark-chip m-X">X</span><span>击毁</span></div>
+                <div class="lg-item" title="重伤：命中机身（中轴 3 格）−2 机体值"><span class="mark-chip m-O">O</span><span>重伤−2</span></div>
+                <div class="lg-item" title="轻伤：命中机翼 4 格 / 尾翼 2 格 −1 机体值"><span class="mark-chip m-ex">!</span><span>轻伤−1</span></div>
+                <div class="lg-item" title="空：未命中，只有纸屑"><span class="mark-chip m-q">?</span><span>空</span></div>
+              </div>
+            </div>
+
+            <div class="panel paper tabs-card" id="battle-tabs">
+              <div class="bt-head">
+                <button class="bt-tab" type="button" data-btab="log">战报</button>
+                <button class="bt-tab on" type="button" data-btab="chat">茶水间 <b class="bt-badge">3</b></button>
+                <button class="bt-fold" type="button" title="收起 / 展开（只留标题栏）" aria-label="收起或展开"></button>
+              </div>
+              <div class="bt-body">
+                <div class="bt-pane log-pane" data-bpane="log">
+                  <div class="log-line"><span class="lt">你 → H1</span><span class="lv x">X 击落 1 号机</span></div>
+                  <div class="log-line"><span class="lt">老王 → G4</span><span class="lv o">O 命中机身</span></div>
+                  <div class="log-line"><span class="lt">你 → C1</span><span class="lv q">? 空</span></div>
+                  <div class="log-line"><span class="lt">老王 → B2</span><span class="lv e">! 命中机翼</span></div>
+                  <div class="log-line"><span class="lt">你 → G8</span><span class="lv e">! 命中机翼</span></div>
+                  <div class="log-line"><span class="lt">老王 → F9</span><span class="lv e">! 命中机翼</span></div>
+                  <div class="log-line"><span class="lt">你 → F8</span><span class="lv e">! 命中机翼</span></div>
+                </div>
+                <div class="bt-pane chat-pane on" data-bpane="chat" id="battle-chat-list">
+                  <div class="bc-hint">对局不暂停 · 发言不占回合 · 已加密</div>
+                  <div class="bcr"><span class="bav" data-avatar="cat" data-scale="2"></span><div><b>老王</b>F7 是盲狙吧？</div></div>
+                  <div class="bcr self"><span class="bav" data-avatar="mug" data-scale="2"></span><div><b>你</b>闭嘴，等我攒够 90 分。</div></div>
+                  <div class="bcr"><span class="bav" data-avatar="calc" data-scale="2"></span><div><b>咖啡机守护者</b>咖啡机又报 E04 了，谁去踹一脚？</div></div>
+                  <div class="bcr"><span class="bav" data-avatar="plant" data-scale="2"></span><div><b>小周</b>纸团砸人好解压，下局带我一个</div></div>
+                  <div class="bcr"><span class="bav" data-avatar="stapler" data-scale="2"></span><div><b>小美</b><span class="bc-burn">🔥 已焚毁 · 锟斤拷烫烫烫</span></div></div>
+                  <div class="bcr"><span class="bav" data-avatar="cat" data-scale="2"></span><div><b>老王</b>你们能不能别在局里聊天，我都不好意思下手了</div></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel paper ammo-card">
+              <div class="ammo-head"><b>弹药库</b><span class="pts">人间大炮 <em>89</em>/90</span></div>
+              <div class="ammo-row">
+                <button class="ammo-chip on" type="button"><span data-ammo="paper" data-scale="2"></span><span>纸团</span></button>
+                <button class="ammo-chip" type="button"><span data-ammo="pencil" data-scale="2"></span><span>铅笔</span></button>
+                <button class="ammo-chip" type="button"><span data-ammo="poop" data-scale="2"></span><span>便便</span></button>
+                <button class="ammo-chip" type="button"><span data-ammo="fish" data-scale="2"></span><span>咸鱼</span></button>
+                <button class="ammo-chip" type="button"><span data-ammo="coffee" data-scale="2"></span><span>咖啡</span></button>
+                <button class="ammo-chip lock" type="button"><span data-ammo="cannon" data-scale="2"></span><span>大炮</span></button>
+              </div>
+              <div class="ammo-bar"><i style="width:99%"></i></div>
+            </div>
+
+            <button class="fire-btn" type="button" id="fire-btn">
+              <span class="fire-ico" data-ammo="paper" data-scale="2"></span>
+              <span class="fire-main">发射纸团</span>
+              <span class="fire-key">→ F7</span>
+            </button>
+          </aside>
+
+          <div class="chat-dock" id="battle-dock">
+            <div class="cd-brand"><span data-icon="chat" data-scale="2"></span><span>茶水间</span><b id="cd-unread">3</b></div>
+            <div class="cd-field"><input id="cd-input" type="text" maxlength="60" placeholder="说点什么…（Enter 发送 · 不占回合）" autocomplete="off" spellcheck="false" title="输入时快捷键只作用于输入框，Esc 退回棋盘"></div>
+            <div class="cd-emotes"><button type="button">咖啡</button><button type="button">摸鱼</button><button type="button">收到</button><button type="button">炸弹</button></div>
+            <button class="cd-send" type="button" id="cd-send">发送 ▶</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="annot-grid four">
+      <div class="annot"><span class="an-no">A</span><b>双棋盘并排</b><p>桌面与平板横屏按需求左右并排；手机竖屏改为“敌方大棋盘 + 己方抽屉”，见 04。</p></div>
+      <div class="annot"><span class="an-no">B</span><b>选中再确认</b><p>单击选格只移动准星，按“发射”或 Enter 才真正开炮，避免误触浪费回合。</p></div>
+      <div class="annot"><span class="an-no">C</span><b>信息即反馈</b><p>被击毁的飞机整架显露；其余只留 X / O / ! / ? 四种印记，靠推理拼出对手布局。</p></div>
+      <div class="annot"><span class="an-no">D</span><b>边打边聊，不抢操作</b><p>棋盘下方聊天条随时发言：Enter 发送、不占回合；侧栏“战报 / 茶水间”页签可切换，战报也能收起。输入框聚焦时方向键、Enter、CapsLock 只作用于文字，Esc 回到棋盘；对局、动画、倒计时照常运行。</p></div>
+    </div>
+  </section>
+
+  <!-- 02 茶水间大厅 -->
+  <section class="shot sec" id="sec-lobby" data-shot="lobby">
+    <div class="sec-head">
+      <div class="sec-no">02</div>
+      <div>
+        <h2>无服务器交流大厅 · 茶水间</h2>
+        <p>打开客户端就自动出现在朋友的大厅里，不需要房号、不需要中心服务器。启动时只发一次 UDP 公告互相发现（之后靠心跳维持，不反复广播），每条聊天都端到端加密、不落盘；阅后即焚：被看到 5 秒后原文变乱码。</p>
+      </div>
+    </div>
+
+    <div class="fit" data-w="1280" data-h="720">
+      <div class="game-screen lobby-screen" id="g-lobby">
+        <div class="lb-top">
+          <div class="lb-brand"><span class="brand-mark" data-icon="plane"></span>工位空袭 <span class="lb-slash">/</span> 茶水间</div>
+          <div class="lb-status"><span class="lb-dot"></span> 端到端加密直连 · 无服务器 <span class="lb-sep">|</span> 5 人在线 <span class="lb-sep">|</span> 房间 482 917 开放中</div>
+        </div>
+
+        <div class="lb-body">
+          <aside class="lb-left">
+            <div class="lb-profile">
+              <div class="avatar a-mug big" data-avatar="mug" data-scale="5"></div>
+              <div class="lb-pname">摸鱼专员·阿工</div>
+              <div class="lb-pmeta">昵称本地保持 · 换一换才变</div>
+              <div class="lb-pbtns"><button type="button">换头像</button><button type="button">改昵称</button></div>
+            </div>
+            <nav class="lb-nav">
+              <div class="lb-navitem active"><span class="nav-ico">▣</span>茶水间大厅 <b>5</b></div>
+              <div class="lb-navitem"><span class="nav-ico">▶</span>人机对战</div>
+              <div class="lb-navitem"><span class="nav-ico">＋</span>创建房间</div>
+              <div class="lb-navitem"><span class="nav-ico">⌕</span>加入房间</div>
+              <div class="lb-navitem"><span class="nav-ico">⚙</span>设置</div>
+            </nav>
+            <div class="lb-note">
+              <b>没有服务器，消息怎么走？</b>
+              <p>启动发一次 UDP 公告找到彼此 → WebSocket 两两直连 + Noise 端到端加密 → 每条消息独立加密。阅后即焚：看到后 5 秒变成乱码、不进历史，不落盘，最后一人退出即消失。</p>
+            </div>
+          </aside>
+
+          <section class="lb-chat panel paper">
+            <div class="lb-chat-head">
+              <div><b>茶水间 · 公共大厅</b><span>同网段打开客户端的人都在这里</span></div>
+              <div class="lb-chat-tags"><span>端到端加密</span><span>不落盘</span><span>阅后即焚</span></div>
+            </div>
+            <div class="lb-msgs" id="lb-msgs"></div>
+            <div class="lb-input">
+              <div class="lb-emotes"><button type="button">咖啡</button><button type="button">摸鱼</button><button type="button">收到</button><button type="button">炸弹</button></div>
+              <div class="lb-field">说点什么…（Enter 发送 · 仅本机内存）</div>
+              <button class="lb-burn" type="button" title="开启后消息被看到 5 秒就变乱码，不进历史">🔥 阅后即焚</button>
+              <button class="lb-send" type="button">发送 <span>▶</span></button>
+            </div>
+          </section>
+
+          <aside class="lb-right">
+            <div class="panel lb-online">
+              <div class="paper-title">在线同事 <span class="online-count">5 人</span></div>
+              <div id="lb-peers"></div>
+              <div class="lb-online-foot">头像和昵称由每位同事的设备自己广播，不做账号校验。</div>
+            </div>
+            <div class="panel lb-tips">
+              <div class="paper-title">无服务器 = 有边界</div>
+              <ul>
+                <li><strong>端到端加密、不落盘</strong>：每条连接独立 Noise 握手，消息只在本机内存；阅后即焚在“看到”后倒计时 5 秒，归零即销毁原文、气泡变乱码（<strong>5 秒内仍可截屏</strong>）。</li>
+                <li><strong>跨网段</strong>：同网段事件驱动发现；不同 10.x 子网靠<strong>主动探测</strong>（最近同事单播 / 网段扫描 / 多播 TTL / 节点表扩散），地址名片只做兜底。</li>
+                <li>首版目标 <strong>≤ 32 人</strong>在线、全互联直连；更大规模需改环形转发；发现包不含昵称与聊天内容。</li>
+              </ul>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </div>
+
+    <div class="annot-grid">
+      <div class="annot"><span class="an-no">A</span><b>无房号、无服务器</b><p>不用先建房间，聊天也不依赖房主。每条连接独立 Noise 握手加密、不落盘；阅后即焚点开后开始 5 秒倒计时（切后台暂停），归零后原文销毁、气泡变成“锟斤拷烫烫烫”乱码，发送方同步变乱码，且不进历史。</p></div>
+      <div class="annot"><span class="an-no">B</span><b>大厅里直接开局</b><p>有人建房时，大厅会刷出“房间卡片”，点“加入房间”即可；6 位房号保留。跨网段输入房号即主动探测，连上一个就扩散全表。</p></div>
+      <div class="annot"><span class="an-no">C</span><b>对局中不丢消息</b><p>对局界面右上角保留“茶水间”入口与未读角标；打开是覆盖面板，不暂停回合，也不打断动画。</p></div>
+    </div>
+  </section>
+
+  <!-- 03 部署 -->
+  <section class="shot sec" id="sec-deploy" data-shot="deploy">
+    <div class="sec-head">
+      <div class="sec-no">03</div>
+      <div>
+        <h2>部署阶段 · 画一架“士”字机</h2>
+        <p>按住机头格拖向机尾，铅笔沿格子描线；松手后系统自动吸附成 5×4 的“士”字并校验越界与重叠。三架画完点“封存机库”，自动填上机体底色与格纸底纹。</p>
+      </div>
+    </div>
+
+    <div class="fit" data-w="1280" data-h="720">
+      <div class="game-screen" id="g-deploy">
+        <div class="hud deploy-hud">
+          <div class="hud-player">
+            <div class="avatar a-mug" data-avatar="mug" data-scale="4"></div>
+            <div class="hp-info">
+              <div class="hp-name">摸鱼专员·阿工 <span class="you-tag">你</span></div>
+              <div class="hp-sub">部署阶段 · 3 架士字机 · 每架 10 格</div>
+            </div>
+          </div>
+          <div class="hud-center">
+            <div class="turn-round">布阵 · 01 / 02</div>
+            <div class="turn-now">绘制中</div>
+          </div>
+          <div class="hud-player right">
+            <div class="hp-info align-r">
+              <div class="hp-name">敌方机库</div>
+              <div class="hp-sub">已加密封存 · 等待开战</div>
+            </div>
+            <div class="avatar lock-avatar" data-icon="lock"></div>
+          </div>
+        </div>
+
+        <div class="stage deploy-stage">
+          <div class="wall-strip"></div>
+
+          <div class="deploy-left">
+            <div class="board-card">
+              <div class="bc-head">
+                <div class="bc-title">己方机库 <span class="bc-en">DEPLOY</span></div>
+                <div class="bc-tag draw">绘制 2 / 3</div>
+              </div>
+              <div class="board-frame"><div id="deploy-board"></div></div>
+              <div class="bc-foot"><span class="keycap">CapsLock</span> 隐去己方飞机 <span class="foot-r">松手自动吸附</span></div>
+            </div>
+          </div>
+
+          <div class="draw-panel panel paper">
+            <div class="dp-head">
+              <div>
+                <div class="dp-title">画一架“士”字纸飞机</div>
+                <div class="dp-sub">拖拽绘制 · 四向旋转 · 系统自动识别机头 / 机翼 / 机身 / 尾翼</div>
+              </div>
+              <div class="dp-progress">7 / 10 格</div>
+            </div>
+
+            <div class="dp-slots">
+              <div class="slot done"><b>1号机</b><span>已封存</span><i></i></div>
+              <div class="slot done"><b>2号机</b><span>已封存</span><i></i></div>
+              <div class="slot active"><b>3号机</b><span>尾翼描线中…</span><i></i></div>
+            </div>
+
+            <div class="dp-body">
+              <div class="anatomy">
+                <div class="anatomy-title">士字机 · 10 格</div>
+                <div class="ana-grid" id="ana-grid"></div>
+                <div class="ana-axis">机头方向：↑（可旋转 4 向）· 外接框 5 列 × 4 行 · 中轴 3 格皆为机身</div>
+              </div>
+              <div class="dp-parts">
+                <div class="part-row"><span class="part-swatch nose">机头</span><b>1 格</b><span>命中即击毁 <i class="mini-mark m-X">X</i></span></div>
+                <div class="part-row"><span class="part-swatch wing">机翼</span><b>4 格</b><span>轻伤 −1 <i class="mini-mark m-ex">!</i></span></div>
+                <div class="part-row"><span class="part-swatch fuselage">机身</span><b>3 格</b><span>重伤 −2 <i class="mini-mark m-O">O</i></span></div>
+                <div class="part-row"><span class="part-swatch tail">尾翼</span><b>2 格</b><span>轻伤 −1 <i class="mini-mark m-ex">!</i></span></div>
+              </div>
+            </div>
+
+            <div class="dp-steps">
+              <div class="step"><span>1</span><p><b>拖拽</b>按住机头格，向机尾方向拖过机身轴线；铅笔与格子描线实时跟随。</p></div>
+              <div class="step"><span>2</span><p><b>识别</b>松手后吸附成 10 格士字，系统反推四向轮廓并校验越界、重叠。</p></div>
+              <div class="step"><span>3</span><p><b>封存</b>三架齐备后确认，机库自动填充底色和格纹，进入隐私遮罩。</p></div>
+            </div>
+
+            <div class="dp-actions">
+              <button class="btn-ghost" type="button">↶ 撤销一步</button>
+              <button class="btn-ghost" type="button">清空重画</button>
+              <button class="btn-primary" type="button">封存机库 <span>→</span></button>
+            </div>
+          </div>
+
+          <div class="bottom-hint">画完三架并“封存机库”即完成布阵：局域网对战各自封存后同时亮牌；人机对战由机器人同步布阵；部署期间 CapsLock 可随时遮住己方飞机。</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="annot-grid">
+      <div class="annot"><span class="an-no">A</span><b>机头方向怎么来？</b><p>玩家只表达“从机头拖向机尾”；系统用格集合反推：5 列长横条与 3 列短横条的位置唯一确定机头方向，中轴线上的 3 格一律判为机身，横条两侧为机翼 / 尾翼，不靠玩家手标部位。</p></div>
+      <div class="annot"><span class="an-no">B</span><b>为什么是 5×4</b><p>10×10 棋盘放 3 架更宽松；5 列长横 + 3 列短横最像“士”，也天然区分机头与尾翼，首版不采用 9×9。</p></div>
+      <div class="annot"><span class="an-no">C</span><b>CapsLock 隐私键</b><p>只在己方棋盘生效：把自己的屏幕遮成空白坐标纸，防身后同事偷看；不是同屏双人玩法。局域网各用各的设备，Android 用“眼睛”按钮替代。</p></div>
+    </div>
+  </section>
+
+  <!-- 04 移动端 -->
+  <section class="shot sec phone-sec" id="sec-mobile" data-shot="mobile">
+    <div class="sec-head">
+      <div class="sec-no">04</div>
+      <div>
+        <h2>移动端 · Android 竖屏</h2>
+        <p>10×10 双棋盘并排在手机竖屏上每格只有十几像素，点不准也看不清。移动端改为“敌方大棋盘 + 己方状态条 + 底部页签”，格子上到 30px 并保留“选中再确认”。</p>
+      </div>
+    </div>
+
+    <div class="phone-row">
+      <div class="phone-shot">
+        <div class="phone">
+          <div class="phone-screen">
+            <div class="m-top"><span class="m-back">‹</span><span class="m-title">对局中 · 第 18 回合</span><button class="m-chat"><span data-icon="chat"></span>茶水间 <b>3</b></button></div>
+            <div class="m-opp">
+              <div class="avatar a-cat" data-avatar="cat" data-scale="3"></div>
+              <div class="m-opp-info"><div class="m-name">表格侠·老王 <small>对手</small></div><div class="m-pips" id="m-pips"></div></div>
+              <div class="m-opp-right"><span>积分 89/90</span><b>你的回合</b></div>
+            </div>
+            <div class="m-board-wrap">
+              <div class="m-board-head"><b>敌方坐标</b><span>点击格子选择目标</span><em>命中 4 / 9</em></div>
+              <div id="m-board"></div>
+            </div>
+            <div class="m-legend">
+              <span><i class="mark-chip m-X">X</i>击毁</span><span><i class="mark-chip m-O">O</i>重伤</span><span><i class="mark-chip m-ex">!</i>轻伤</span><span><i class="mark-chip m-q">?</i>空</span>
+            </div>
+            <div class="m-own">
+              <div class="m-own-left">
+                <div class="avatar a-mug" data-avatar="mug" data-scale="3"></div>
+                <div><b>己方机库 3 / 3</b><span>1 重伤 · 2 轻伤 · 0 击落</span></div>
+              </div>
+              <button type="button">查看己方棋盘</button>
+            </div>
+            <div class="m-fire">
+              <div class="m-target"><span>当前目标</span><b>F7</b></div>
+              <button class="m-fire-btn" type="button"><span data-ammo="paper" data-scale="2"></span>发射纸团</button>
+            </div>
+            <div class="m-tabs"><div class="on">敌方棋盘</div><div>己方机库</div><div>茶水间 <b>3</b></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="phone-notes">
+        <div class="pn-card">
+          <div class="pn-no">01</div>
+          <h3>单棋盘聚焦</h3>
+          <p>竖屏默认只显示敌方坐标；己方机库收进“己方机库”页签，用状态条显示存活与伤情，轮到自己受击时自动切回查看。</p>
+        </div>
+        <div class="pn-card">
+          <div class="pn-no">02</div>
+          <h3>格子上到 30px</h3>
+          <p>棋盘宽约 330px，加上行列表头和边框适应 390px 宽的手机。仍低于 44–48px 的舒适触控目标，所以必须保留“选中 → 确认发射”两步，并在真机上实测误触。</p>
+        </div>
+        <div class="pn-card">
+          <div class="pn-no">03</div>
+          <h3>横屏 / 平板</h3>
+          <p>宽度 ≥ 840px 的设备（平板、桌面）自动切回左右双棋盘；手机横屏也优先双棋盘，但可一键切回单棋盘视图。</p>
+        </div>
+        <div class="pn-card">
+          <div class="pn-no">04</div>
+          <h3>Android 特别注意</h3>
+          <p>大厅与房间都依赖本机网络能力：需要处理多播锁、Android 17 的本地网络权限、明文 ws 仅对局域网放行；聊天全程走 Noise 端到端加密，跨网段主动探测、名片兜底。部分厂商系统默认丢弃 UDP 广播，需要真机逐台验证。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 05 速查 -->
+  <section class="sec sec-ref" id="sec-flow">
+    <div class="sec-head">
+      <div class="sec-no">05</div>
+      <div>
+        <h2>视觉与规则速查</h2>
+        <p>主画面 640×360 逻辑像素整数倍放大；中文使用 OFL 开源像素字体 Fusion Pixel 12px。办公室的“纸、墨、印章、荧光笔”就是全部界面语言。</p>
+      </div>
+    </div>
+
+    <div class="ref-grid">
+      <div class="ref-card">
+        <h3>士字机解剖</h3>
+        <div class="ref-anatomy" id="ref-anatomy"></div>
+        <div class="ref-cap">外接框 5×4 · 10 格：机头 1 · 机翼 4 · 机身 3 · 尾翼 2 · 旋转后由格集合唯一反推</div>
+      </div>
+      <div class="ref-card">
+        <h3>四种战报印记</h3>
+        <div class="ref-marks">
+          <div class="rm"><span class="mark-chip m-X">X</span><div><b>击毁</b><p>命中机头立即击毁；或累计损伤使机体值归零，整架显露。</p></div></div>
+          <div class="rm"><span class="mark-chip m-O">O</span><div><b>重伤</b><p>命中机身，−2 机体值。中轴 3 格（含尾翼横条正中那格）都算机身；满血中一发只剩 1 点，再中任意部位即坠毁。</p></div></div>
+          <div class="rm"><span class="mark-chip m-ex">!</span><div><b>轻伤</b><p>命中机翼（4 格）或尾翼（2 格），−1 机体值；累计 3 发轻伤也会坠毁。</p></div></div>
+          <div class="rm"><span class="mark-chip m-q">?</span><div><b>空</b><p>没打中。只有一团纸屑和一枚问号印记。</p></div></div>
+        </div>
+        <div class="ref-cap">推荐“结构损伤制”：每架 3 点机体值。它让机翼、尾翼、机身的区别真正影响胜负，而不只是给信息。</div>
+      </div>
+      <div class="ref-card">
+        <h3>办公室调色板</h3>
+        <div class="palette" id="palette"></div>
+        <div class="ref-cap">墨蓝与米白格纸负责“可读”，高亮黄与印章红负责“反馈”；危险与奖励永远同时用形状 + 颜色 + 文字三重区分。</div>
+      </div>
+    </div>
+
+    <div class="ref-card ammo-ref">
+      <h3>弹药库与“人间大炮”</h3>
+      <div class="ammo-show" id="ammo-show"></div>
+      <div class="astro-show" id="astro-show"></div>
+      <div class="ref-cap">普通弹药只改外观、弹道与命中特效，不改变命中结果。积分：轻伤 +5 / 重伤 +10 / 击毁 +20，被命中方得一半“憋屈分”；满 90 分点亮“人间大炮”（经典制 190 分、上限 240），用后扣 90，对 3×3 区域逐格轰炸并消耗本回合。</div>
+    </div>
+
+    <div class="flow-row">
+      <div class="mini-ui mini-home">
+        <div class="mh-top"><span>周五 16:48 · 办公室</span><em>v0.3 原型</em></div>
+        <div class="mh-logo">工位空袭</div>
+        <div class="mh-profile"><span class="avatar a-mug" data-avatar="mug" data-scale="3"></span><div><b>摸鱼专员·阿工</b><small>昵称存本机 · 点此修改</small></div><button>换一换</button></div>
+        <div class="mh-modes">
+          <button class="hot">▶ 人机对战<small>公平机器人 · 三档难度</small></button>
+          <button>＋ 创建房间<small>你是主机 · 生成 6 位房号</small></button>
+          <button>⌕ 加入房间<small>输入房号 · 局域网直连</small></button>
+          <button>⚙ 两套规则<small>结构损伤 / 经典 可切</small></button>
+        </div>
+        <div class="mh-lobby"><span class="lb-dot"></span>茶水间大厅 <b>5 人在线</b><i>打开即聊，无服务器 →</i></div>
+      </div>
+
+      <div class="mini-ui mini-dice">
+        <div class="md-title">掷骰定先手</div>
+        <div class="md-sub">双方各掷 1 枚 D6 · 点数大者先手 · 平手自动重掷</div>
+        <div class="md-arena">
+          <div class="md-side"><span class="avatar a-mug" data-avatar="mug" data-scale="3"></span><b>阿工（你）</b><div class="die" id="die-left"></div><em>6 点</em></div>
+          <div class="md-vs">VS</div>
+          <div class="md-side"><span class="avatar a-cat" data-avatar="cat" data-scale="3"></span><b>表格侠·老王</b><div class="die" id="die-right"></div><em>3 点</em></div>
+        </div>
+        <div class="md-banner">你先手！<small>第 1 回合由你先开炮</small></div>
+        <div class="md-foot">骰子翻滚 0.9 秒后逐颗定格；机器人使用同一套伪随机数，不重掷、不偷看。</div>
+      </div>
+
+      <div class="mini-ui mini-result">
+        <div class="mr-stamp">胜 利</div>
+        <div class="mr-sub">WIN · 部门团建结束</div>
+        <div class="mr-title">老王的 3 架纸飞机全部击落</div>
+        <div class="mr-stats">
+          <div><span>你</span><b>9 发 4 中</b><small>击落 3 架 · 命中率 44%</small></div>
+          <div><span>老王</span><b>9 发 3 中</b><small>击落 0 架 · 命中率 33%</small></div>
+        </div>
+        <div class="mr-best">最准一发：<b>H1</b> 正中机头，直接击落 1 号机</div>
+        <div class="mr-btns"><button class="pri">再来一局</button><button>返回茶水间</button></div>
+        <div class="mr-note">示例数据 · 结算动画：炮火散去 → 印章盖下 → 战报展开</div>
+      </div>
+    </div>
+
+    <div class="open-questions">
+      <div class="oq-title">v0.3 还需你点头的默认值（不回即按此开工）</div>
+      <ol>
+        <li><b>弹药与人间大炮：</b>普通弹药只改外观/弹道/命中特效（首版实装 纸团、铅笔、便便、咖啡、拖鞋、咸鱼）；“人间大炮”满 90 分可用（经典制 190 分、上限 240）、用后扣 90、3×3 区域逐格结算并消耗本回合；演出是太空人零重力翻滚旋转 + 星屑拖尾。</li>
+        <li><b>积分：</b>命中方 轻伤 +5 / 重伤 +10 / 击毁 +20；被命中方得一半“憋屈分”（+2 / +5 / +10），防止优势滚雪球。</li>
+        <li><b>跨网段：</b>同网段自动发现；不同 10.x 子网由客户端主动探测（最近同事单播 / 网段扫描默认关闭 / 多播 TTL=4 / 节点表扩散），地址名片只做兜底（前提：公司网络允许客户端之间单播互访）。</li>
+        <li><b>技术路线：</b>Rust + Tauri 2 + React 19 + PixiJS v8。需本机安装 Android SDK/NDK；请告知可用 Android 真机型号与是否有 Mac 构建机。</li>
+        <li><b>默认规则与名称：</b>默认结构损伤制，经典制可切；名称只用《工位空袭》，不加副标题；同屏双人已取消，CapsLock 仅防偷看。</li>
+      </ol>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-foot">工位空袭 · 设计讨论稿 v0.3 · 效果图仅用于确认方向，所有数值、文案与界面均可能在开发阶段调整</footer>
+
+<script src="mockup.js"></script>
+</body>
+</html>

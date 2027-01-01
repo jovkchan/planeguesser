@@ -1,0 +1,4 @@
+[toolchain]
+# 与 src-tauri/rust-toolchain.toml 保持一致：本机默认 stable 工具链缺少 rustc_driver DLL 无法运行
+channel = "1.100.1"
+profile = "minimal"

@@ -1,0 +1,23 @@
+[package]
+name = "gws-mesh"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "工位空袭 M3：端到端加密的茶水间大厅网格与联机房间协议"
+
+[lib]
+name = "gws_mesh"
+path = "src/lib.rs"
+
+[dependencies]
+gws-core = { path = "../core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+snow = "0.9"
+spake2 = "0.4"
+ed25519-dalek = "2"
+sha2 = "0.10"
+zeroize = { version = "1", features = ["derive"] }
+chacha20poly1305 = "0.10"
+rand = "0.8"
+tungstenite = "0.26"

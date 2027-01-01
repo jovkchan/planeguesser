@@ -1,0 +1,4 @@
+[toolchain]
+# 本机 stable 工具链缺少 rustc_driver DLL 无法运行；固定到已验证可用的 1.100.1
+channel = "1.100.1"
+profile = "minimal"
