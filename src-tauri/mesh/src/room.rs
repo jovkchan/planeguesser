@@ -362,6 +362,12 @@ impl HostShared {
                 guest_rolled: st.dice_guest_rolled,
             },
         );
+        // 房主端自己也要收到「谁已掷」的状态（mine = 房主已掷，opp = 加入者已掷）
+        let guest_rolled = st.dice_guest_rolled;
+        st.events.push(RoomEvent::DiceWait {
+            mine: true,
+            opp: guest_rolled,
+        });
         let both = st.dice_host_rolled && st.dice_guest_rolled;
         drop(st);
         if both {
@@ -384,6 +390,12 @@ impl HostShared {
                 guest_rolled: true,
             },
         );
+        // 房主端自己也要收到状态：mine = 房主已掷，opp = 加入者（对方）已掷
+        let host_rolled = st.dice_host_rolled;
+        st.events.push(RoomEvent::DiceWait {
+            mine: host_rolled,
+            opp: true,
+        });
         let both = st.dice_host_rolled && st.dice_guest_rolled;
         drop(st);
         if both {

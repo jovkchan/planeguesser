@@ -519,6 +519,9 @@ fn both_ready_triggers_synchronized_countdown_before_dice() {
     );
     assert!(wait_ev.iter().any(|x| matches!(x, RoomEvent::DiceWait { mine: false, opp: true })), "加入者应看到「对手已掷、我还没掷」");
     assert!(!wait_ev.iter().any(|x| matches!(x, RoomEvent::Dice { first, .. } if *first < 2)), "只有一方掷了不该揭晓");
+    // 房主端自己也要看到「我已掷、对方还没掷」
+    let host_wait = room.take_events();
+    assert!(host_wait.iter().any(|x| matches!(x, RoomEvent::DiceWait { mine: true, opp: false })), "房主应看到「我已掷、对方还没掷」");
     assert_eq!(room.view().unwrap().phase, Phase::Rolling);
 
     // 加入者也掷 → 两端揭晓同一对骰子，进入对战
