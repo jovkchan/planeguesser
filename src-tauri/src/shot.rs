@@ -95,7 +95,7 @@ pub async fn save_battle_shot(app: tauri::AppHandle, stamp: String) -> Result<St
 #[cfg(not(target_os = "windows"))]
 #[tauri::command]
 pub async fn save_battle_shot(_app: tauri::AppHandle, _stamp: String) -> Result<String, String> {
-    Err("战局截图目前仅支持 Windows".into())
+    Err("战局截图目前仅支持 Windows 桌面端（macOS / Android 暂未接入系统截图接口）".into())
 }
 
 fn now_secs() -> u64 {

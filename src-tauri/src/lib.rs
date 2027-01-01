@@ -5,10 +5,17 @@ use std::sync::OnceLock;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use tauri::Manager;
 
+#[cfg(desktop)]
+mod mention;
+#[cfg(mobile)]
+#[path = "mention_mobile.rs"]
 mod mention;
 mod netplay;
 mod session;
 mod shot;
+
+#[cfg(target_os = "android")]
+mod android_net;
 
 const AVATARS: [&str; 6] = ["mug", "cat", "calc", "plant", "stapler", "monitor"];
 
@@ -148,24 +155,34 @@ fn save_profile(app: tauri::AppHandle, nick: String, avatar: String) -> Result<P
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(session::GameStore::default())
         .manage(netplay::NetStore::default())
         .manage(mention::MentionPop::default())
         .setup(|app| {
-            // 预建隐藏的 @ 弹窗窗口（与主窗口同批次在主线程创建，最可靠）
+            // 预建隐藏的 @ 弹窗窗口（与主窗口同批次在主线程创建，最可靠）。
+            // 移动端没有多窗口，mention 模块在 mobile 下是空实现。
+            #[cfg(desktop)]
             mention::ensure_popup(app.handle());
+            // Android：申请 Wi-Fi 组播锁，让茶水间能收到局域网广播/组播（失败不阻塞启动）
+            #[cfg(target_os = "android")]
+            android_net::acquire_multicast_lock();
+            let _ = app;
             Ok(())
-        })
-        .on_window_event(|window, event| {
-            // 主窗口回到前台即取消任务栏闪烁（被 @ 时的提醒）
-            if window.label() == "main"
-                && let tauri::WindowEvent::Focused(true) = event
-            {
-                let _ = window.request_user_attention(None);
-            }
-        })
+        });
+
+    // 主窗口回到前台即取消任务栏闪烁（被 @ 时的提醒）——桌面端专属能力。
+    #[cfg(desktop)]
+    let builder = builder.on_window_event(|window, event| {
+        if window.label() == "main"
+            && let tauri::WindowEvent::Focused(true) = event
+        {
+            let _ = window.request_user_attention(None);
+        }
+    });
+
+    builder
         .invoke_handler(tauri::generate_handler![
             load_profile,
             save_profile,

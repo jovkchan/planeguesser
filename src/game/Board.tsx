@@ -1,4 +1,4 @@
-import type { CSSProperties, PointerEvent, Ref } from "react";
+import { useRef, type CSSProperties, type PointerEvent, type Ref } from "react";
 import { COLS, MARK_GLYPH, idx, type Mark, type Part, type Pos } from "./api";
 
 /** 一格要画什么。所有字段都可省略（空格纸）。 */
@@ -63,6 +63,25 @@ export function Board({
   boardRef,
   shake,
 }: BoardProps) {
+  // 触摸拖拽：触屏的指针会被隐式捕获在按下的那一格，跨格移动不会再触发其它格的 pointerenter。
+  // 这里在棋盘容器上监听 pointermove，用坐标反查当前落在哪一格，补上「按住拖过一格点亮一层」。
+  const draggingRef = useRef(false);
+  const lastCellRef = useRef("");
+
+  const onBoardMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (!interactive || !onEnter || !draggingRef.current) return;
+    const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+    const cell = el?.closest?.(".cell") as HTMLElement | null;
+    if (!cell) return;
+    const r = Number(cell.dataset.r);
+    const c = Number(cell.dataset.c);
+    if (!Number.isFinite(r) || !Number.isFinite(c)) return;
+    const key = `${r}-${c}`;
+    if (lastCellRef.current === key) return;
+    lastCellRef.current = key;
+    onEnter({ r, c });
+  };
+
   const nodes: React.ReactNode[] = [];
   nodes.push(<div key="corner" className="corner" />);
   for (let c = 0; c < 10; c++) {
@@ -143,7 +162,21 @@ export function Board({
       className={"board" + (shake ? " shake" : "")}
       style={{ "--cell": `${cellPx}px` } as CSSProperties}
       data-interactive={interactive ? "true" : undefined}
-      onPointerLeave={onLeave}
+      onPointerDown={() => {
+        draggingRef.current = true;
+        lastCellRef.current = "";
+      }}
+      onPointerMove={onBoardMove}
+      onPointerUp={() => {
+        draggingRef.current = false;
+      }}
+      onPointerCancel={() => {
+        draggingRef.current = false;
+      }}
+      onPointerLeave={() => {
+        draggingRef.current = false;
+        onLeave?.();
+      }}
     >
       {nodes}
     </div>

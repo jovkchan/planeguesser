@@ -40,6 +40,11 @@ windows = { version = "0.62", features = [
     "Win32_System_Memory",
 ] }
 
+# Android：JNI 申请 Wi-Fi 组播锁（茶水间局域网发现）
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+ndk-context = "0.1"
+
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

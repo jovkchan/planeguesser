@@ -645,6 +645,8 @@
   width: max-content;
   line-height: 1;
   box-shadow: inset 0 0 0 1px #8e7d5e;
+  /* 触摸拖拽画飞机：禁止浏览器的滚动/缩放手势接管指针 */
+  touch-action: none;
 }
 
 .gs .board.shake {

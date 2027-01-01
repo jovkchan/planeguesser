@@ -1445,6 +1445,8 @@ dependencies = [
  "gws-core",
  "gws-mesh",
  "gws-net",
+ "jni",
+ "ndk-context",
  "serde",
  "serde_json",
  "tauri",

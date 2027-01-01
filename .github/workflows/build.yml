@@ -1,0 +1,182 @@
+name: Build desktop & Android
+
+# 触发方式：
+#   - 推送到 main / 开 PR：自动构建 Windows、macOS、Android 产物
+#   - 手动：仓库 Actions 页 → Build desktop & Android → Run workflow
+#   - 打 v* 标签：额外创建一个 GitHub Release 并挂上全部安装包（需要仓库写权限，默认 GITHUB_TOKEN 即可）
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  # ------------------------------------------------------------------ 桌面端：Windows / macOS
+  desktop:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows
+            os: windows-latest
+            artifact: gongwei-kongxi-windows
+            build_args: ""
+          - name: macos
+            os: macos-latest
+            artifact: gongwei-kongxi-macos
+            build_args: "--target universal-apple-darwin"
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # 按 rust-toolchain.toml / src-tauri/rust-toolchain.toml 安装固定版本 1.100.1
+      - name: Install Rust toolchain (pinned 1.100.1)
+        shell: bash
+        run: |
+          rustup show
+          rustup --version
+
+      - name: Add macOS universal targets
+        if: matrix.name == 'macos'
+        shell: bash
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri -> target"
+          key: ${{ matrix.name }}
+
+      - name: Install frontend deps
+        run: npm ci
+
+      - name: Build Tauri app
+        shell: bash
+        run: npm run tauri build -- ${{ matrix.build_args }}
+
+      - name: Collect artifacts (Windows)
+        if: matrix.name == 'windows'
+        shell: bash
+        run: |
+          mkdir -p ci-out
+          cp src-tauri/target/release/gongwei-kongxi.exe ci-out/ || true
+          cp src-tauri/target/release/bundle/nsis/*.exe ci-out/ 2>/dev/null || true
+          cp src-tauri/target/release/bundle/msi/*.msi ci-out/ 2>/dev/null || true
+          ls -la ci-out
+
+      - name: Collect artifacts (macOS)
+        if: matrix.name == 'macos'
+        shell: bash
+        run: |
+          mkdir -p ci-out
+          cp src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg ci-out/ 2>/dev/null || true
+          # .app 目录打包保留可执行权限与符号链接（upload-artifact 不收目录权限）
+          if [ -d src-tauri/target/universal-apple-darwin/release/bundle/macos/GongweiKongxi.app ]; then
+            ditto -c -k --keepParent src-tauri/target/universal-apple-darwin/release/bundle/macos/GongweiKongxi.app ci-out/GongweiKongxi.app.zip
+          fi
+          ls -la ci-out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ci-out/*
+          if-no-files-found: error
+
+  # ------------------------------------------------------------------ Android：arm64-v8a APK
+  android:
+    name: android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Android NDK (r28c = 28.2.13676358，与本地验证一致)
+        id: setup_ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r28c
+
+      - name: Install Rust toolchain (pinned 1.100.1) + Android target
+        shell: bash
+        run: |
+          rustup show
+          rustup target add aarch64-linux-android
+          echo "NDK_HOME=$NDK_HOME ANDROID_NDK_HOME=$ANDROID_NDK_HOME ANDROID_HOME=$ANDROID_HOME"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri -> target"
+          key: android
+
+      - name: Install frontend deps
+        run: npm ci
+
+      # 生成物 src-tauri/gen/android 已入库，这里只做编译。
+      # debug 包由 Gradle 用自动生成的 debug 证书签名，可直接 adb install / 侧载；
+      # 正式发布用的 release 签名后续通过仓库 Secrets 注入 keystore 再开启。
+      - name: Build Android APK (arm64-v8a, debug-signed)
+        env:
+          NDK_HOME: ${{ steps.setup_ndk.outputs.ndk-path }}
+          ANDROID_NDK_HOME: ${{ steps.setup_ndk.outputs.ndk-path }}
+        run: npx tauri android build --debug --apk --target aarch64 --ci
+
+      - name: Collect APK
+        shell: bash
+        run: |
+          mkdir -p ci-out
+          find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" -exec cp {} ci-out/ \;
+          # tauri CLI 也可能把产物放在 src-tauri/gen/android/app/build/outputs/apk/... 之外
+          ls -la ci-out
+          test -n "$(ls -A ci-out)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gongwei-kongxi-android
+          path: ci-out/*.apk
+          if-no-files-found: error
+
+  # ------------------------------------------------------------------ 打标签时汇总发 Release
+  release:
+    name: release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [desktop, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist-artifacts
+      - name: Flatten artifacts
+        shell: bash
+        run: |
+          mkdir -p release-files
+          find dist-artifacts -type f -exec cp {} release-files/ \;
+          ls -la release-files
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release-files/*
+          generate_release_notes: true
