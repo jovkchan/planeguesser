@@ -112,14 +112,27 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      # 用 @v4（官方推荐）。@v3 在 GitHub 托管 runner 上会因 cmdline-tools 版本过旧而失败。
+      # packages 留空（默认会装 platform-tools），NDK 与 compileSdk 由 Gradle 按需拉取。
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ""
 
       - name: Set up Android NDK (r28c = 28.2.13676358，与本地验证一致)
         id: setup_ndk
         uses: nttld/setup-ndk@v1
         with:
           ndk-version: r28c
+
+      - name: Export Android env (ANDROID_HOME / ANDROID_SDK_ROOT)
+        shell: bash
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/.android/sdk}}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "Android SDK at $SDK"
+          ls "$SDK" | head
 
       - name: Install Rust toolchain (pinned 1.100.1) + Android target
         shell: bash
