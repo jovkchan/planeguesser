@@ -7,7 +7,7 @@
 //! - 经典制（默认玩法）：只有机头命中能击毁；`O` / `!` 只是情报。
 //! - 结构损伤制（试验玩法）：每架机体值 3；机头命中立即击毁；机身（中轴 3 格）−2；机翼 / 尾翼 −1；
 //!   机体值归零即击毁，最后一发的印记保留 `O` 或 `!`，机头格补盖 `X`，整机显露。
-//! - 积分：轻伤 +5 / 重伤 +10 / 击毁 +20；被命中方“憋屈分” +2 / +5 / +10（一半向下取整）；
+//! - 积分：轻伤 +1 / 重伤 +2 / 击毁 +10；被命中方不得分（憋屈分已删除）；
 //!   只在本局累计，上限 99。
 //! - 人间大炮：己方积分 ≥ 50 可用，发射时扣 50；以选定格为中心 3×3 逐格结算（跳过越界、
 //!   已开过炮的格以及已被击毁飞机显露的格），逐格正常计分；中途已击毁对方全部飞机则立即结束，
@@ -25,20 +25,18 @@ use std::sync::OnceLock;
 pub const PLANES_PER_SIDE: usize = 3;
 /// 每架飞机初始机体值（结构损伤制）。
 pub const PLANE_HP: u8 = 3;
-/// 结构损伤制（默认）下人间大炮解锁与消耗的积分。
+/// 结构损伤制下人间大炮解锁与消耗的积分。
 ///
-/// v0.5 由 50 调整为 90：固定种子镜像机器人模拟（`examples/calibrate.rs`，3000 局/组）显示，
-/// 50 分时盲射 / 追打机器人平均每局放大招 1.9 次、99.8% 的对局都能放出（大招命中还会计分、
-/// 被命中方同时拿憋屈分，形成滚雪球），远超设计目标“约一半对局能放出一次”。90 分时：
-/// 盲射 0.60 次/局（46% 对局）、追打 0.44 次/局（34% 对局），先手胜率仍在 50.6%–51.8%。
-pub const CANNON_COST: u16 = 90;
-/// 结构损伤制的积分上限 99（防止囤两发大招）。
-pub const SCORE_CAP: u16 = 99;
-/// 经典制下人间大炮解锁与消耗的积分：经典制每局命中多、积分涨得快，
-/// 门槛 50 时平均 5.7 次/局；190 分（上限 240）时约 0.6 次/局。
-pub const CLASSIC_CANNON_COST: u16 = 190;
-/// 经典制的积分上限。
-pub const CLASSIC_SCORE_CAP: u16 = 240;
+/// 2027-01-01 起积分改为「轻伤 +1 / 重伤 +2 / 击毁 +10、被命中方不得分」的新计分表，
+/// 一局单方最多 36 分，因此门槛取 24（约两架击毁 + 4 分零碎伤害），上限取 36（整局理论极限，
+/// 且 2×24 > 36，保证每人最多放一发）。
+pub const CANNON_COST: u16 = 24;
+/// 结构损伤制的积分上限 36。
+pub const SCORE_CAP: u16 = 36;
+/// 经典制下人间大炮解锁与消耗的积分：经典制每局命中多、积分涨得快。
+pub const CLASSIC_CANNON_COST: u16 = 36;
+/// 经典制的积分上限 66。
+pub const CLASSIC_SCORE_CAP: u16 = 66;
 /// 人间大炮的轰炸半径（3×3 即半径 1）。
 pub const CANNON_RADIUS: i32 = 1;
 
@@ -105,12 +103,12 @@ impl Tuning {
         self
     }
 }
-/// 轻伤（机翼 / 尾翼）：(命中方战功, 被命中方憋屈分)。
-pub const GAIN_LIGHT: (u16, u16) = (5, 2);
-/// 重伤（机身）：(命中方战功, 被命中方憋屈分)。
-pub const GAIN_HEAVY: (u16, u16) = (10, 5);
-/// 击毁（机头秒杀或机体值归零的那一发）：(命中方战功, 被命中方憋屈分)。
-pub const GAIN_DESTROY: (u16, u16) = (20, 10);
+/// 轻伤（机翼 / 尾翼）：(命中方战功, 被命中方得分)。被命中方不再得分（憋屈分已删除）。
+pub const GAIN_LIGHT: (u16, u16) = (1, 0);
+/// 重伤（机身）：(命中方战功, 被命中方得分)。
+pub const GAIN_HEAVY: (u16, u16) = (2, 0);
+/// 击毁（机头秒杀或机体值归零的那一发）：(命中方战功, 被命中方得分)。
+pub const GAIN_DESTROY: (u16, u16) = (10, 0);
 
 /// 伤害规则。
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -321,7 +319,7 @@ pub struct CellResult {
     pub destroyed: Option<Placement>,
     /// 命中方获得的战功分（0 / 5 / 10 / 20）。
     pub attacker_gain: u16,
-    /// 被命中方获得的憋屈分（0 / 2 / 5 / 10）。
+    /// 被命中方获得的得分（当前制度恒为 0；保留字段以兼容旧协议）。
     pub defender_gain: u16,
 }
 
@@ -426,6 +424,14 @@ impl Game {
     /// 读取一方的完整状态（含隐藏布局，仅主机 / 本人本机视图使用）。
     pub fn side(&self, side: u8) -> Result<&SideState, GameError> {
         Ok(&self.sides[Self::check_side(side)?])
+    }
+
+    /// 仅供测试：改写某一方的累计积分（用于把测试夹具直接推到门槛附近）。
+    #[doc(hidden)]
+    pub fn set_score(&mut self, side: u8, score: u16) -> Result<(), GameError> {
+        let si = Self::check_side(side)?;
+        self.sides[si].score = score;
+        Ok(())
     }
 
     fn check_side(side: u8) -> Result<usize, GameError> {
@@ -982,15 +988,15 @@ mod internal_tests {
 
     #[test]
     fn score_is_capped_at_99() {
+        // 新计分表：被命中方不得分；分数达到上限后不再增长（上限 36）
         let mut g = playing(Ruleset::Structural, 0);
-        g.sides[0].score = 96;
-        g.sides[1].score = 98;
+        g.sides[0].score = SCORE_CAP - 1;
         let r = g.fire(0, p(1, 0), Weapon::Ammo).unwrap();
         assert_eq!(r.cells[0].attacker_gain, GAIN_LIGHT.0);
-        assert_eq!(g.sides[0].score, 99, "96 + 5 应封顶在 99");
-        assert_eq!(g.sides[1].score, 99, "98 + 2 应封顶在 99");
-        assert_eq!(r.attacker_score_after, 99);
-        assert_eq!(r.defender_score_after, 99);
+        assert_eq!(g.sides[0].score, SCORE_CAP, "上限 − 1 再 +1 应封顶在上限");
+        assert_eq!(g.sides[1].score, 0, "被命中方不得分（憋屈分已删除）");
+        assert_eq!(r.attacker_score_after, SCORE_CAP);
+        assert_eq!(r.defender_score_after, 0);
     }
 
     #[test]
@@ -1014,7 +1020,8 @@ mod internal_tests {
         let mut g = playing(Ruleset::Structural, 0);
         g.fire(0, p(4, 4), Weapon::Ammo).unwrap(); // 打空 (4,4)，轮到 1
         g.fire(1, p(9, 9), Weapon::Ammo).unwrap(); // 轮到 0
-        g.sides[0].score = 40;
+        let low = CANNON_COST - 1;
+        g.sides[0].score = low;
         let before = format!("{:?}", g);
         assert_eq!(
             g.fire(0, p(4, 4), Weapon::Ammo).unwrap_err(),
@@ -1023,7 +1030,7 @@ mod internal_tests {
         assert_eq!(
             g.fire(0, p(0, 2), Weapon::Cannon).unwrap_err(),
             GameError::NotEnoughScore {
-                have: 40,
+                have: low,
                 need: CANNON_COST
             }
         );
@@ -1079,17 +1086,17 @@ mod internal_tests {
     fn default_tuning_is_calibrated_per_ruleset() {
         // 结构损伤制（默认）：门槛 90、上限 99、3×3、计分
         let g = Game::new(Ruleset::Structural);
-        assert_eq!(g.tuning().cannon_cost, 90);
-        assert_eq!(g.tuning().score_cap, 99);
+        assert_eq!(g.tuning().cannon_cost, CANNON_COST);
+        assert_eq!(g.tuning().score_cap, SCORE_CAP);
         assert_eq!(g.tuning().cannon_shape, CannonShape::Square3x3);
         assert!(g.tuning().cannon_scores);
         // 经典制：门槛 190、上限 240
         let g = Game::new(Ruleset::Classic);
-        assert_eq!(g.tuning().cannon_cost, 190);
-        assert_eq!(g.tuning().score_cap, 240);
+        assert_eq!(g.tuning().cannon_cost, CLASSIC_CANNON_COST);
+        assert_eq!(g.tuning().score_cap, CLASSIC_SCORE_CAP);
         // 经典制观察值里的门槛跟随旋钮
         let obs = Game::new(Ruleset::Classic).observation(0).unwrap();
-        assert_eq!(obs.cannon_cost, 190);
+        assert_eq!(obs.cannon_cost, CLASSIC_CANNON_COST);
         // 不合法旋钮会被拉回可用范围
         let t = Tuning {
             cannon_cost: 0,

@@ -82,6 +82,12 @@ pub struct RoomAdvert {
     pub capacity: u8,
     pub joinable: bool,
     pub ruleset: RulesetName,
+    /// 房主已就绪（已封存机库）——让茶水间房间卡片直接显示「房主已准备」。
+    #[serde(default)]
+    pub host_ready: bool,
+    /// 另一位玩家已就绪。
+    #[serde(default)]
+    pub guest_ready: bool,
 }
 
 impl RoomAdvert {
@@ -312,6 +318,10 @@ struct RawRoom {
     capacity: u8,
     joinable: bool,
     ruleset: RulesetName,
+    #[serde(default)]
+    host_ready: bool,
+    #[serde(default)]
+    guest_ready: bool,
 }
 
 fn raw_str<'a>(v: &'a serde_json::Value, key: &str) -> Result<&'a str, WireError> {
@@ -343,6 +353,8 @@ fn parse_room(v: &serde_json::Value) -> Result<Option<RoomAdvert>, WireError> {
                 capacity: r.capacity,
                 joinable: r.joinable,
                 ruleset: r.ruleset,
+                host_ready: r.host_ready,
+                guest_ready: r.guest_ready,
             };
             advert.validate()?;
             Ok(Some(advert))
@@ -465,6 +477,8 @@ mod tests {
             capacity: 8,
             joinable: true,
             ruleset: RulesetName::Structural,
+            host_ready: false,
+            guest_ready: false,
         }
     }
 

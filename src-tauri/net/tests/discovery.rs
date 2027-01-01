@@ -16,6 +16,8 @@ fn room(code: &str) -> RoomAdvert {
         capacity: 8,
         joinable: true,
         ruleset: RulesetName::Structural,
+        host_ready: false,
+        guest_ready: false,
     }
 }
 

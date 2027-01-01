@@ -489,7 +489,9 @@ impl Room {
         if st.client.is_some()
             && let Ok(v1) = seat_view(&st.game, 1)
         {
-            HostShared::send_to_client(&st, RoomMsg::Sync { view: v1 });
+            // 房主先就绪：立刻让加入者看到「对手已准备」（视野里 enemy_sealed=true）。
+            // 注意：不向房主自己推 OpponentDeployed，否则房主端会误显示「对手已准备」。
+            HostShared::send_to_client(&st, RoomMsg::HostReady { view: v1 });
         }
         HostShared::maybe_start(&self.shared, &mut st);
         Ok(())
@@ -742,6 +744,9 @@ fn client_loop(
                     }
                     RoomMsg::Fire { cell, ammo } => {
                         handle_client_fire(&shared, conn_id, cell, &ammo, &mut ws, &mut conn);
+                    }
+                    RoomMsg::RollDice => {
+                        // 加入者表示自己也掷骰；当前掷骰自动配对，占位不处理（保留协议位）
                     }
                     _ => {}
                 }
@@ -1152,6 +1157,11 @@ fn reader_loop(shared: Arc<ClientShared>, mut ws: Ws, mut conn: SecureConn, rx: 
                     }
                     RoomMsg::Ready { ms } => {
                         st.events.push(RoomEvent::Ready { ms });
+                    }
+                    RoomMsg::HostReady { view } => {
+                        // 主机已就绪：更新加入者视野（enemy_sealed = true），让布阵界面立即显示「对手已准备」
+                        st.view = view;
+                        st.events.push(RoomEvent::OpponentDeployed);
                     }
                     RoomMsg::Shot { report, view, ammo } => {
                         st.view = view.clone();

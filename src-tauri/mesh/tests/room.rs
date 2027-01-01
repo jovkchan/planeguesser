@@ -422,9 +422,16 @@ fn both_ready_triggers_synchronized_countdown_before_dice() {
     let client = join(&room, &c_id, "挑战者", "cat", "112233").expect("join");
     assert!(wait_until(Duration::from_secs(3), || room.peer().is_some()));
 
-    // 房主先封存：还没到准备阶段（对方未封存）
+    // 房主先封存：还没到准备阶段（对方未封存），但加入者应立刻看到「对手已准备」
     room.host_deploy(layout_a().to_vec()).expect("host deploy");
     assert_eq!(room.view().unwrap().phase, Phase::Deploying);
+    let hv = drain_until(&|| client.take_events(), |e| e.iter().any(|x| matches!(x, RoomEvent::OpponentDeployed)), Duration::from_secs(3));
+    assert!(hv.iter().any(|x| matches!(x, RoomEvent::OpponentDeployed)), "房主封存后加入者应立刻收到对手已准备");
+    assert!(wait_until(Duration::from_secs(3), || client.view().unwrap().enemy_sealed));
+    assert!(!client.view().unwrap().sealed, "加入者自己尚未封存");
+    // 房主端不应收到“对手已准备”（误报）
+    let host_ev = room.take_events();
+    assert!(!host_ev.iter().any(|x| matches!(x, RoomEvent::OpponentDeployed)), "房主自己封存不应触发 OpponentDeployed");
 
     // 加入者封存：双方都就绪 → 主机发 Ready，进入准备倒计时（此时还没掷骰）
     client.submit_deploy(layout_b().to_vec()).unwrap();

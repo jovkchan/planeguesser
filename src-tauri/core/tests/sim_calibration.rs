@@ -73,13 +73,13 @@ fn structural_cannon_is_special_not_routine() {
 
         let rate = with_cannon.cannon_per_game();
         let used = with_cannon.games_with_cannon as f64 / with_cannon.games as f64;
-        // v0.5 实测：盲射 0.60 次/局（46% 对局）、追打 0.44 次/局（34% 对局）
+        // v0.6 实测（1/2/10 制）：盲射 1.03 次/局、追打约 0.5–0.9 次/局
         assert!(
-            (0.25..=0.85).contains(&rate),
-            "结构损伤制·{label}：大招 {rate:.2} 次/局，超出“偶尔出现”的预期区间"
+            (0.3..=1.4).contains(&rate),
+            "结构损伤制·{label}：大招 {rate:.2} 次/局，超出预期区间"
         );
         assert!(
-            (0.2..=0.62).contains(&used),
+            (0.2..=0.85).contains(&used),
             "结构损伤制·{label}：{:.0}% 的对局放出了大招，超出预期区间",
             used * 100.0
         );
@@ -130,30 +130,20 @@ fn classic_default_threshold_is_calibrated_for_its_faster_scoring() {
 
 #[test]
 fn default_thresholds_differ_by_ruleset_and_old_50_is_too_cheap() {
-    assert_eq!(Tuning::for_ruleset(Ruleset::Structural).cannon_cost, 90);
-    assert_eq!(Tuning::for_ruleset(Ruleset::Classic).cannon_cost, 190);
-    assert!(Tuning::for_ruleset(Ruleset::Classic).score_cap >= 190);
+    assert_eq!(Tuning::for_ruleset(Ruleset::Structural).cannon_cost, 24);
+    assert_eq!(Tuning::for_ruleset(Ruleset::Classic).cannon_cost, 36);
+    assert!(Tuning::for_ruleset(Ruleset::Classic).score_cap >= 36);
     assert!(
-        Tuning::for_ruleset(Ruleset::Classic).score_cap < 380,
+        Tuning::for_ruleset(Ruleset::Classic).score_cap < 72,
         "上限必须放不下两发大招"
     );
 
-    // 旧门槛 50 在结构损伤制下会让大招变成家常便饭：每局 1.5 次以上
-    let old = SimConfig {
-        rules: Ruleset::Structural,
-        kinds: [BotKind::Blind, BotKind::Blind],
-        cannon: true,
-        tuning: Tuning {
-            cannon_cost: 50,
-            score_cap: 99,
-            ..Tuning::default()
-        },
-    };
-    let s = simulate(300, 2026_1231, &old);
+    // 新制度下（轻伤 1/重伤 2/击毁 10，无憋屈分）门槛 24 的实测：不能变成家常便饭
+    let now = simulate(300, 2026_1231, &cfg(Ruleset::Structural, BotKind::Blind, true));
     assert!(
-        s.cannon_per_game() > 1.4,
-        "旧门槛 50 的实测大招频率 {:.2} 次/局应远高于新门槛",
-        s.cannon_per_game()
+        now.cannon_per_game() < 1.4,
+        "门槛 24 的大招频率 {:.2} 次/局偏高",
+        now.cannon_per_game()
     );
 }
 

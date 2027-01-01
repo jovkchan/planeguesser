@@ -279,7 +279,7 @@ mod tests {
         // 确认真实 app 编译链接了纯规则内核 gws-core（不是只在 core 包里自测）
         use gws_core::{CANNON_COST, Dir, Game, GameError, Phase, Placement, Pos, Ruleset, Weapon};
         assert_eq!(Placement::all().count(), 168);
-        assert_eq!(CANNON_COST, 90);
+        assert_eq!(CANNON_COST, 24);
         let mut g = Game::new(Ruleset::Structural);
         g.place(0, Placement::new(Dir::Up, Pos::new(0, 2))).unwrap();
         assert_eq!(g.phase(), Phase::Deploying);

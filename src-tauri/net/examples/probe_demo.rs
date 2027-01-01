@@ -71,6 +71,8 @@ fn make_room(code: &str) -> Option<RoomAdvert> {
         capacity: 8,
         joinable: true,
         ruleset: RulesetName::Structural,
+        host_ready: false,
+        guest_ready: false,
     })
 }
 

@@ -185,7 +185,10 @@ export function ChatRow({
 }) {
   if (item.kind === "room") {
     const parts = item.text.split(":");
-    const [code, , players, capacity, ruleset] = parts;
+    const [code, , players, capacity, ruleset, hostReady, guestReady] = parts;
+    const hostReadyFlag = hostReady === "1";
+    const guestReadyFlag = guestReady === "1";
+    const bothReady = hostReadyFlag && guestReadyFlag;
     return (
       <div className={"chat-row sys" + (mine ? " mine" : "")}>
         <div className="chat-line">
@@ -199,8 +202,13 @@ export function ChatRow({
           <span className="rc-meta">
             {players}/{capacity} 人 · {ruleset === "classic" ? "经典制" : "结构损伤制"}
           </span>
+          <span className={"rc-ready" + (bothReady ? " both" : hostReadyFlag || guestReadyFlag ? " one" : "")}>
+            {bothReady ? "双方已准备" : hostReadyFlag ? "房主已准备" : guestReadyFlag ? "客方已准备" : "等待准备"}
+          </span>
           {mine ? (
             <span className="rc-tag">本机房间</span>
+          ) : bothReady ? (
+            <span className="rc-tag full">双方已就绪 · 准备开战</span>
           ) : Number(players) < Number(capacity) && onJoinRoom ? (
             <button type="button" className="rc-join" disabled={joinBusy} onClick={() => onJoinRoom(code)}>
               加入

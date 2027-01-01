@@ -55,6 +55,10 @@ pub struct RoomCard {
     pub host_avatar: String,
     pub ts: u64,
     pub mine: bool,
+    /// 房主已封存就绪（来自房间卡片第 6 段或大厅发现）。
+    pub host_ready: bool,
+    /// 客方已封存就绪（来自房间卡片第 7 段）。
+    pub guest_ready: bool,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -176,7 +180,7 @@ fn parse_room_card(item: &ChatItem, my_id: &str) -> Option<RoomCard> {
         return None;
     }
     let parts: Vec<&str> = item.text.split(':').collect();
-    if parts.len() != 5 {
+    if !(5..=7).contains(&parts.len()) {
         return None;
     }
     let code = parts[0];
@@ -196,6 +200,8 @@ fn parse_room_card(item: &ChatItem, my_id: &str) -> Option<RoomCard> {
         "structural" | "classic" => parts[4].to_string(),
         _ => return None,
     };
+    let host_ready = parts.get(5).map(|p| *p == "1").unwrap_or(false);
+    let guest_ready = parts.get(6).map(|p| *p == "1").unwrap_or(false);
     Some(RoomCard {
         code: code.to_string(),
         port,
@@ -208,6 +214,8 @@ fn parse_room_card(item: &ChatItem, my_id: &str) -> Option<RoomCard> {
         host_avatar: item.avatar.clone(),
         ts: item.ts,
         mine: item.from == my_id,
+        host_ready,
+        guest_ready,
     })
 }
 
@@ -751,6 +759,16 @@ fn supervisor(
             let want_advert: Option<RoomAdvert> = room.as_ref().map(|r| {
                 let has_peer = r.peer().is_some();
                 let players = if has_peer { 2 } else { 1 };
+                // 准备状态：房主封存 / 客方封存（都从房间权威视野里取，不依赖前端）
+                let (host_ready, guest_ready) = r
+                    .state()
+                    .map(|st| {
+                        (
+                            st.view.sealed,
+                            st.view.enemy_sealed || st.view.phase != gws_core::Phase::Deploying,
+                        )
+                    })
+                    .unwrap_or((false, false));
                 RoomAdvert {
                     code: r.code().to_string(),
                     port: r.port(),
@@ -761,6 +779,8 @@ fn supervisor(
                         Ruleset::Structural => RulesetName::Structural,
                         Ruleset::Classic => RulesetName::Classic,
                     },
+                    host_ready,
+                    guest_ready,
                 }
             });
             if last_presence_check.elapsed() >= Duration::from_millis(400) {
@@ -778,12 +798,14 @@ fn supervisor(
             match &last_advert {
                 Some(a) => {
                     let key = format!(
-                        "{}:{}:{}:{}:{}",
+                        "{}:{}:{}:{}:{}:{}:{}",
                         a.code,
                         a.port,
                         a.players,
                         a.capacity,
-                        a.ruleset.as_str()
+                        a.ruleset.as_str(),
+                        if a.host_ready { 1 } else { 0 },
+                        if a.guest_ready { 1 } else { 0 }
                     );
                     let changed = last_card_key != key;
                     let refresh_due = a.joinable && last_card.elapsed() >= ROOM_CARD_EVERY;
@@ -990,6 +1012,13 @@ mod tests {
         let full = parse_room_card(&card_item("aaaa1111bbbb", "482917:17891:2:2:classic", 10), "aaaa1111bbbb").unwrap();
         assert!(!full.joinable);
         assert!(full.mine);
+        assert!(!full.host_ready && !full.guest_ready, "旧格式 5 段卡片默认未就绪");
+
+        // 7 段卡片带双方准备状态
+        let ready = parse_room_card(&card_item("aaaa1111bbbb", "482917:17891:2:2:classic:1:1", 10), "me").unwrap();
+        assert!(ready.host_ready && ready.guest_ready);
+        let half = parse_room_card(&card_item("aaaa1111bbbb", "482917:17891:2:2:classic:1:0", 10), "me").unwrap();
+        assert!(half.host_ready && !half.guest_ready);
 
         for bad in [
             "48291:17891:1:2:structural",

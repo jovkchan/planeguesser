@@ -319,6 +319,13 @@ pub enum RoomMsg {
     Ready {
         ms: u32,
     },
+    /// 主机告知加入者：主机这一端已经封存就绪（`by_host = true`），让加入者在布阵界面就能看到
+    /// 「对手已准备」，不必等自己封存后才知道。`view` 为加入者视角的最新视野。
+    HostReady {
+        view: SeatView,
+    },
+    /// 加入者掷自己那颗骰子（仅用于让「双方各掷一颗」有真实的各自动作，主机把它们配成一对）。
+    RollDice,
     Fire {
         cell: Pos,
         ammo: String,

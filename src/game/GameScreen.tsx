@@ -239,6 +239,34 @@ function reportEntries(report: ShotReport, actor: "you" | "opp", foeName = "机�
 }
 
 /** 骰子面：3×3 圆点，off 的格子透明。 */
+/** 圆形倒计时：在「准备」阶段显示剩余秒数，圆环随剩余比例收缩。 */
+function RunCountdown({ leftMs, totalMs }: { leftMs: number; totalMs: number }) {
+  const total = Math.max(1, totalMs);
+  const left = Math.max(0, Math.min(total, leftMs));
+  const frac = left / total;
+  const secs = Math.max(0, Math.ceil(left / 1000));
+  const R = 46;
+  const C = 2 * Math.PI * R;
+  return (
+    <div className={"run-countdown" + (secs <= 1 ? " hot" : "")} aria-label={`准备倒计时 ${secs} 秒`}>
+      <svg viewBox="0 0 110 110" className="rc-svg" aria-hidden="true">
+        <circle cx="55" cy="55" r={R} className="rc-track" />
+        <circle
+          cx="55"
+          cy="55"
+          r={R}
+          className="rc-ring"
+          strokeDasharray={C}
+          strokeDashoffset={C * (1 - frac)}
+          transform="rotate(-90 55 55)"
+        />
+      </svg>
+      <span className="rc-num">{secs}</span>
+      <span className="rc-label">准备</span>
+    </div>
+  );
+}
+
 function Die({ value, rolling }: { value: number | null; rolling: boolean }) {
   const on = value ? (DIE_PIPS[value] ?? []) : [];
   return (
@@ -317,6 +345,9 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
   const [diceShow, setDiceShow] = useState(false);
   const [diceDecided, setDiceDecided] = useState(false);
   const [diceRes, setDiceRes] = useState<{ a: number; b: number; first: number } | null>(null);
+  /** 联机：骰子停稳后出现“点我掷骰”按钮，双方各点一次才揭晓（不再是纯自动）。 */
+  const [diceCanRoll, setDiceCanRoll] = useState(false);
+  const [diceArmed, setDiceArmed] = useState(false);
   /** 联机掷骰后点了「开始对战」：本端进入等待/出手阶段。 */
   const [battleArmed, setBattleArmed] = useState(false);
   /** 联机「准备倒计时」：收到 Ready 事件开始，到 Dice 事件（掷骰结果）结束。 */
@@ -349,6 +380,8 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
 
   // 联机（M3）用到的可变引用：避免 250ms 轮询闭包读到旧状态
   const roomRef = useRef<RoomPoll | null>(online?.initial ?? null);
+  const viewRef = useRef<View | null>(null);
+  viewRef.current = view;
   const tabRef = useRef(tab);
   tabRef.current = tab;
   const collapsedRef = useRef(tabsCollapsed);
@@ -409,6 +442,8 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
     setClearArmed(false);
     setRolling(false);
     setDice(null);
+    setDiceCanRoll(false);
+    setDiceArmed(false);
     setReadyT0(null);
     setReadyMs(0);
     setReadyLeft(0);
@@ -457,7 +492,7 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
     return () => window.clearInterval(t);
   }, [readyT0, readyMs]);
 
-  // 联机：掷骰结果定格后自动收起骰卡、直接进入对战（无需再点“开始对战”），
+  // 联机：骰子定格揭晓后自动收起骰卡、直接进入对战（无需再点“开始对战”），
   // 随后先手横幅从棋盘上方飘出（两端同一时刻收到 Dice，文案互补）。
   useEffect(() => {
     if (!isOnline) return;
@@ -466,6 +501,13 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
     const t = window.setTimeout(() => {
       setDiceShow(false);
       setBattleArmed(true);
+      pushLog([
+        {
+          left: "",
+          right: `掷骰 你 ${diceRes.a} : 对手 ${diceRes.b}，${diceRes.first === HUMAN ? "你先手" : "对手先手"}。`,
+          tone: "sys",
+        },
+      ]);
       const mine = diceRes.first === HUMAN;
       showBanner(mine ? "你先手" : "对手先手", mine ? "you" : "opp", 3000);
     }, 700);
@@ -488,7 +530,7 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
     const onMine = view.turn === HUMAN;
     // 开局第一条由「先手」横幅负责，避免同时飘两条
     if (firstTime) return;
-    showBanner(onMine ? "轮到你了" : `${foeName}回合`, onMine ? "you" : "opp", 1500);
+    showBanner(onMine ? "轮到你了 ▶" : `${foeName} 回合`, onMine ? "you" : "opp", 1600);
   }, [view, foeName]);
 
   // 联机：没有炮弹动画在播时，采用服务器最新视野（封存、掷骰、回合切换都由它同步）
@@ -1197,24 +1239,34 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
       });
   };
 
-  /** 双方封存后房主自动掷骰：收到 Dice 事件直接播翻滚动画（Dice.a = 房主点数，Dice.b = 加入者点数；first 已归一化）。 */
+  /** 联机掷骰：收到 Dice 事件后先把骰子摆上桌（骰面未定），等玩家点「掷骰」再翻滚定格。
+   *  Dice.a = 房主点数，Dice.b = 加入者点数；first 已归一化到本机视角。 */
   const runOnlineDice = (a: number, b: number, first: number) => {
     const iAmHost = roomRef.current?.host ?? true;
     const myFace = iAmHost ? a : b;
     const oppFace = iAmHost ? b : a;
     setDiceRes({ a: myFace, b: oppFace, first });
     setDiceDecided(false);
-    setRolling(true);
+    setRolling(false);
+    setDiceCanRoll(true);
     setDiceShow(true);
     setDice(null);
+  };
+
+  /** 本机点「掷骰」：骰子翻滚约 0.9 秒后定格并揭晓先手。 */
+  const rollOnlineDice = () => {
+    if (!diceCanRoll || rolling || diceArmed || !diceRes) return;
+    setDiceArmed(true);
+    setRolling(true);
     const timer = window.setInterval(() => {
       setDice({ a: 1 + Math.floor(Math.random() * 6), b: 1 + Math.floor(Math.random() * 6) });
     }, 70);
     window.setTimeout(() => {
       window.clearInterval(timer);
-      setDice({ a: myFace, b: oppFace });
+      setDice({ a: diceRes.a, b: diceRes.b });
       setRolling(false);
       setDiceDecided(true);
+      setDiceCanRoll(false);
     }, 900);
   };
 
@@ -1234,7 +1286,10 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
         pushLog([{ left: "", right: `${ev.peer.nick} 加入房间 · 安全码 ${ev.peer.safety}`, tone: "sys" }]);
         break;
       case "opponent_deployed":
-        pushLog([{ left: "", right: "对手已封存机库。", tone: "sys" }]);
+        pushLog([{ left: "", right: `${foeName} 已准备（机库已封存）`, tone: "sys" }]);
+        if (viewRef.current?.phase === "deploying" && !viewRef.current?.sealed) {
+          showBanner("对手已准备", "opp", 1400);
+        }
         break;
       case "deploy_ack":
         break;
@@ -1317,16 +1372,8 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
 
   const onDiceBtn = () => {
     if (isOnline) {
-      if (!diceDecided || !diceRes) return;
-      setDiceShow(false);
-      setBattleArmed(true);
-      pushLog([
-        {
-          left: "",
-          right: `掷骰 你 ${diceRes.a} : 对手 ${diceRes.b}，${diceRes.first === HUMAN ? "你先手" : "对手先手"}。`,
-          tone: "sys",
-        },
-      ]);
+      if (diceDecided) return;
+      rollOnlineDice();
       return;
     }
     if (pending) startBattle();
@@ -1543,7 +1590,7 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
           ? "等待掷骰"
           : "已封存"
         : view.enemy_sealed
-          ? "对手已封存"
+          ? "对手已准备 ✓"
           : planes.length >= 3
             ? "可以封存"
             : "绘制中"
@@ -1567,7 +1614,13 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
 
   const targetHint = !view
     ? ""
-    : view.phase === "finished"
+    : view.phase === "deploying"
+      ? view.enemy_sealed && !view.sealed
+        ? "对手已准备，等你封存机库"
+        : view.sealed && view.enemy_sealed
+          ? "双方已就绪，准备开始！"
+          : ""
+      : view.phase === "finished"
       ? "对局结束"
       : view.phase === "ready"
         ? "双方已就绪，稍后掷骰定先手"
@@ -1644,9 +1697,13 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
         : isOnline
           ? "对手先手！"
           : "机器人先手！"
-      : tie
-        ? "平手！"
-        : "等待掷骰";
+      : isOnline
+        ? diceCanRoll
+          ? "轮到你掷骰"
+          : "等待掷骰"
+        : tie
+          ? "平手！"
+          : "等待掷骰";
   const diceSub = rolling
     ? isOnline
       ? "加密掷骰结果送达后同时定格"
@@ -1664,14 +1721,16 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
           : "点击下方按钮，双方各掷 1 枚 D6";
   const diceBtn = rolling
     ? "翻滚中…"
-    : decided
-      ? isOnline
-        ? "即将开战…"
-        : "开始对战 ▶"
-      : tie
-        ? "再掷一次 ▶"
-        : isOnline
-          ? "等待掷骰…"
+    : isOnline
+      ? diceCanRoll
+        ? "掷骰子 ▶"
+        : diceDecided
+          ? "即将开战…"
+          : "等待掷骰…"
+      : decided
+        ? "开始对战 ▶"
+        : tie
+          ? "再掷一次 ▶"
           : "掷骰子 ▶";
 
   if (!view) {
@@ -1686,7 +1745,7 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
 
   return (
     <div className="gs-root">
-      <div className={"gs" + (battleArmed ? " armed" : "")} style={fitStyle} ref={gsRef}>
+      <div className={"gs" + (battleArmed ? " armed" : "") + (view.phase === "playing" ? (myTurn ? " my-turn" : " opp-turn") : "")} style={fitStyle} ref={gsRef}>
         {/* ===== 顶部 HUD ===== */}
         <header className="hud">
           <div className="hud-player">
@@ -1719,7 +1778,7 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
             </div>
           </div>
 
-          <div className="hud-center">
+          <div className={"hud-center" + (isOnline ? "" : " bot")}>
             <div className="turn-round">{roundText}</div>
             <div className="turn-now">{nowLabel}</div>
           </div>
@@ -1733,7 +1792,7 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
                 <div className="hp-sub">
                   {isOnline
                     ? oppInfo
-                      ? `安全码 ${oppInfo.safety}${view.enemy_sealed ? " · 对手已封存" : ""}`
+                      ? `安全码 ${oppInfo.safety}${view.enemy_sealed ? " · 对手已准备 ✓" : ""}`
                       : `房号 ${room?.code ?? "------"} · 等对方加入`
                     : "已加密封存 · 等待开战"}
                 </div>
@@ -1915,7 +1974,7 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
                         <b>② 对手{oppInfo ? ` ${oppInfo.nick}` : ""}</b>
                         <span>
                           {view.enemy_sealed
-                            ? "已封存 ✓"
+                            ? "已准备 ✓"
                             : oppInfo
                               ? "布阵中…"
                               : `等待加入（房号 ${room?.code ?? "------"}）`}
@@ -2313,7 +2372,7 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
                   >
                     <i className={canCannon ? "full" : ""} style={{ width: pctWidth }} />
                   </div>
-                  <div className="ammo-foot" title={`战功上限 ${cap}：轻伤 +5 / 重伤 +10 / 击毁 +20`}>
+                  <div className="ammo-foot" title={`战功上限 ${cap}：轻伤 +1 / 重伤 +2 / 击毁 +10（被命中方不得分）`}>
                     {canCannon ? "大炮已就绪" : `再攒 ${cannonCost - myScore} 分点亮大炮`} · 战功 {myScore} :{" "}
                     {enemyScore}
                   </div>
@@ -2469,9 +2528,20 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
             <div className="ready-card">
               <div className="rd-title">双方已就绪</div>
               <div className="rd-sub">双人同步倒计时 · 归零后掷骰定先手</div>
-              <div className="rd-count">{Math.max(0, Math.ceil(readyLeft / 1000))}</div>
+              <RunCountdown leftMs={readyLeft} totalMs={readyMs} />
               <div className="rd-bar">
                 <i style={{ width: `${Math.max(0, Math.min(100, (readyLeft / Math.max(1, readyMs)) * 100))}%` }} />
+              </div>
+              <div className="rd-players">
+                <span className="rd-player you">
+                  <b>{profile.nick}</b>
+                  <em>已就绪 ✓</em>
+                </span>
+                <span className="rd-vs">VS</span>
+                <span className="rd-player opp">
+                  <b>{isOnline ? (oppInfo?.nick ?? "对手") : "机器人"}</b>
+                  <em>已就绪 ✓</em>
+                </span>
               </div>
               <div className="rd-foot">先手公布后自动进入第 1 回合</div>
             </div>
@@ -2490,7 +2560,9 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
           <div className="overlay">
             <div className="dice-card">
               <div className="md-title">掷骰定先手</div>
-              <div className="md-sub">双方各掷 1 枚 D6 · 点数大者先手 · 平手自动重掷</div>
+              <div className="md-sub">
+                {isOnline ? "双方各点一次「掷骰子」· 双方都掷完才同时翻牌 · 点数大者先手" : "双方各掷 1 枚 D6 · 点数大者先手 · 平手自动重掷"}
+              </div>
               <div className="md-arena">
                 <div className="md-side">
                   <span
@@ -2518,12 +2590,41 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
                 {diceMain}
                 <small>{diceSub}</small>
               </div>
-              <button className="md-btn" type="button" disabled={rolling} onClick={onDiceBtn}>
+              {isOnline ? (
+                <div className="md-roll state">
+                  <span className={"md-roll-p" + (diceArmed || diceDecided ? " ok" : diceCanRoll ? " me" : "")}>
+                    <b>你</b>
+                    <em>
+                      {diceDecided
+                        ? "已掷 ✓"
+                        : diceArmed
+                          ? "已掷 ✓"
+                          : diceCanRoll
+                            ? "等你掷骰…"
+                            : "等待中…"}
+                    </em>
+                  </span>
+                  <span className="md-vs">VS</span>
+                  <span className={"md-roll-p" + (diceDecided ? " ok" : "")}>
+                    <b>{oppInfo?.nick ?? "对手"}</b>
+                    <em>
+                      {diceDecided
+                        ? "已掷 ✓"
+                        : diceArmed
+                          ? "已掷 · 等你"
+                          : diceCanRoll
+                            ? "等你先掷"
+                            : "等待中…"}
+                    </em>
+                  </span>
+                </div>
+              ) : null}
+              <button className="md-btn" type="button" disabled={rolling || (isOnline && !diceCanRoll && !diceDecided)} onClick={onDiceBtn}>
                 {diceBtn}
               </button>
               <div className="md-foot">
                 {isOnline
-                  ? "双方都封存机库后由房主端自动掷骰并加密送达；加入者只拿到归一化后的点数与先手。点“开始对战”后即可开炮。"
+                  ? "倒计时归零后骰子摆上桌：双方各点一次「掷骰子」才揭晓点数与先手（点数由房主端加密下发，双方同时看到同一对骰子）。"
                   : "骰子翻滚约 0.7 秒后定格；机器人与你使用同一套伪随机数，不重掷、不偷看布局。"}
               </div>
             </div>
@@ -2663,7 +2764,7 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
                   {view.rules === "structural"
                     ? "机头命中即击毁（机头秒杀）；机身 −2、机翼/尾翼 −1；每架机体值 3，归零即击毁并显露整机。大招门槛 90 分、上限 99。"
                     : "只有机头能击毁；其他命中只留印记（轻伤 ! / 重伤 O）。大招门槛 190 分、上限 240。"}
-                  战功：轻伤 +5、重伤 +10、击毁 +20；被命中方憋屈分 +2 / +5 / +10。开局第一发落空，随后双方轮流。
+                  战功：轻伤 +1、重伤 +2、击毁 +10；被命中方不得分。开局第一发落空，随后双方轮流。
                 </p>
               </div>
               <div className="lb-helpsec">

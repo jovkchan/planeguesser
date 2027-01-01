@@ -19,8 +19,8 @@ interface SetupDialogProps {
 }
 
 const RULESET_DESC: Record<Ruleset, string> = {
-  structural: "试验玩法：机头秒杀；机身 −2、机翼/尾翼 −1，机体值归零即击毁；大招门槛 90 分、上限 99。",
-  classic: "默认玩法：只有机头能击毁，其他命中只留印记；大招门槛 190 分、上限 240。",
+  structural: "试验玩法：机头秒杀；机身 −2、机翼/尾翼 −1，机体值归零即击毁；大招门槛 90 分、上限 99。计分：轻伤 +1 / 重伤 +2 / 击毁 +10。",
+  classic: "默认玩法：只有机头能击毁，其他命中只留印记；大招门槛 190 分、上限 240。计分：轻伤 +1 / 重伤 +2 / 击毁 +10。",
 };
 
 const BOT_DESC: Record<BotKind, string> = {

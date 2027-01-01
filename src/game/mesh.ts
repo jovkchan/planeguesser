@@ -63,6 +63,10 @@ export interface RoomCard {
   host_avatar: string;
   ts: number;
   mine: boolean;
+  /** 房主已封存就绪（房间卡片第 6 段）。 */
+  host_ready: boolean;
+  /** 客方已封存就绪（房间卡片第 7 段）。 */
+  guest_ready: boolean;
 }
 
 export interface MeshPoll {
