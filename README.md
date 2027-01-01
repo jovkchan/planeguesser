@@ -4,7 +4,7 @@
 
 - 技术栈：Tauri 2 + React 19 + TypeScript + Vite + PixiJS 8；Rust 工具链固定 1.100.1（见 `rust-toolchain.toml`）
 - 状态与下一步：见 `PROJECT_STATE.md`
-- 方案与效果图：`C:\Users\jovkchan\WorkBuddy\2026-12-31-15-44-13\docs\工位空袭_设计方案_v0.3.md`（内容 v0.5）、`...\mockups\office-air-raid-mockup.html`（对局界面严格按这份运动原型 1280×720 实现）
+- 方案与效果图：`C:\Users\jovkchan\WorkBuddy\2026-12-31-15-44-13\docs\工位空袭_设计方案_v0.3.md`（内容 v0.5）、`mockups/office-air-raid-mockup.html`（对局界面严格按这份运动原型 1280×720 实现）
 
 ## 目录
 
