@@ -1315,6 +1315,9 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
         break;
       case "ready": {
         // 双方都就绪：同步倒计时（毫秒，主机下发）
+        // 倒计时卡升起时收起任何旧飘屏（如刚出现的「对手已准备」），避免两层浮层叠在一起
+        if (bannerTimer.current !== null) window.clearTimeout(bannerTimer.current);
+        setBanner(null);
         setReadyT0(Date.now());
         setReadyMs(ev.ms);
         setReadyLeft(ev.ms);
