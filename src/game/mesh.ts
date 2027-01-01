@@ -128,6 +128,7 @@ export type RoomEvent =
   | { kind: "deploy_error"; reason: string }
   | { kind: "opponent_deployed" }
   | { kind: "ready"; ms: number }
+  | { kind: "dice_wait"; mine: boolean; opp: boolean }
   | { kind: "dice"; a: number; b: number; first: number }
   | { kind: "shot"; report: ShotReport; view: SeatView; ammo: string }
   | { kind: "fire_err"; reason: string }
@@ -178,6 +179,7 @@ export const roomPlace = (cells: Pos[]): Promise<SeatView> => invoke("room_place
 export const roomUndo = (): Promise<SeatView> => invoke("room_undo");
 export const roomClear = (): Promise<SeatView> => invoke("room_clear");
 export const roomSeal = (): Promise<void> => invoke("room_seal");
+export const roomRoll = (): Promise<RoomPoll> => invoke("room_roll");
 export const roomFire = (cell: Pos, ammo: string): Promise<RoomPoll> =>
   invoke("room_fire", { cell, ammo });
 

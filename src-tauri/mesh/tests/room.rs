@@ -36,6 +36,56 @@ fn drain_until<F: FnMut(&[RoomEvent]) -> bool>(
     }
 }
 
+
+/// 等待骰子摆上桌（倒计时归零的 `Dice { first: 2 }` / `DiceWait`），然后双方各点一次掷骰，
+/// 返回 (host 视角 Dice, client 视角 Dice)。
+fn arm_and_roll_dice(
+    room: &Room,
+    client: &RoomClient,
+    host_acc: &mut Vec<RoomEvent>,
+    client_acc: &mut Vec<RoomEvent>,
+) -> ((u8, u8, u8), (u8, u8, u8)) {
+    // 1) 等倒计时归零、骰子摆上桌
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(9) {
+        host_acc.extend(room.take_events());
+        client_acc.extend(client.take_events());
+        let armed = client_acc
+            .iter()
+            .any(|x| matches!(x, RoomEvent::Dice { first: 2, .. }))
+            || host_acc.iter().any(|x| matches!(x, RoomEvent::Dice { first: 2, .. }));
+        if armed {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    // 2) 双方各掷一次
+    room.host_roll().expect("host roll");
+    client.roll_dice().expect("client roll");
+    // 3) 等揭晓的最终 Dice（a/b 在 1..=6，first 0/1）
+    let start = Instant::now();
+    let mut host_dice = None;
+    let mut client_dice = None;
+    while start.elapsed() < Duration::from_secs(3) && (host_dice.is_none() || client_dice.is_none()) {
+        host_acc.extend(room.take_events());
+        client_acc.extend(client.take_events());
+        if host_dice.is_none() {
+            host_dice = host_acc.iter().rev().find_map(|x| match x {
+                RoomEvent::Dice { a, b, first } if *first < 2 => Some((*a, *b, *first)),
+                _ => None,
+            });
+        }
+        if client_dice.is_none() {
+            client_dice = client_acc.iter().rev().find_map(|x| match x {
+                RoomEvent::Dice { a, b, first } if *first < 2 => Some((*a, *b, *first)),
+                _ => None,
+            });
+        }
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    (host_dice.expect("host 最终掷骰"), client_dice.expect("client 最终掷骰"))
+}
+
 fn layout_a() -> [Placement; 3] {
     [
         Placement::new(Dir::Up, Pos::new(0, 2)),
@@ -186,26 +236,13 @@ fn deploy_validation_dice_and_full_game_until_finish() {
     assert!(client.view().unwrap().my_planes.is_empty());
     assert!(room.view().unwrap().phase == gws_core::Phase::Deploying);
 
-    // 合法部署 → DeployAck；因为房主已封存，双方立刻进入掷骰
+    // 合法部署 → DeployAck；因为房主已封存，双方进入准备倒计时，归零后骰子摆上桌，再双方各掷一次
     client.submit_deploy(client_layout.to_vec()).unwrap();
-    let cev = drain_until(&|| client.take_events(), |e| e.iter().any(|x| matches!(x, RoomEvent::Dice { .. })), Duration::from_secs(8));
-    assert!(cev.iter().any(|x| matches!(x, RoomEvent::DeployAck)));
-    let client_dice = cev
-        .iter()
-        .find_map(|x| match x {
-            RoomEvent::Dice { a, b, first } => Some((*a, *b, *first)),
-            _ => None,
-        })
-        .expect("client dice");
-    let hev = drain_until(&|| room.take_events(), |e| e.iter().any(|x| matches!(x, RoomEvent::Dice { .. })), Duration::from_secs(8));
-    assert!(hev.iter().any(|x| matches!(x, RoomEvent::OpponentDeployed)));
-    let host_dice = hev
-        .iter()
-        .find_map(|x| match x {
-            RoomEvent::Dice { a, b, first } => Some((*a, *b, *first)),
-            _ => None,
-        })
-        .expect("host dice");
+    let mut host_acc: Vec<RoomEvent> = Vec::new();
+    let mut client_acc: Vec<RoomEvent> = Vec::new();
+    let (host_dice, client_dice) = arm_and_roll_dice(&room, &client, &mut host_acc, &mut client_acc);
+    assert!(client_acc.iter().any(|x| matches!(x, RoomEvent::DeployAck)));
+    assert!(host_acc.iter().any(|x| matches!(x, RoomEvent::OpponentDeployed)));
     assert_eq!((client_dice.0, client_dice.1), (host_dice.0, host_dice.1), "双方看到同一对骰子");
     assert_ne!(client_dice.0, client_dice.1, "平手自动重掷");
     assert_eq!(client_dice.2, 1 - host_dice.2, "先手在两端视角相反");
@@ -364,10 +401,11 @@ fn opponent_leaving_during_deploy_resets_room_for_the_next_joiner() {
     assert!(evs.iter().any(|x| matches!(x, RoomEvent::DeployAck)));
     assert!(room.view().unwrap().enemy_sealed);
 
-    // 房主再部署 → 自动掷骰开局
+    // 房主再部署 → 倒计时 → 骰子摆上桌 → 双方各掷一次 → 开局
     room.host_deploy(layout_a().to_vec()).unwrap();
-    let evs = drain_until(&|| c2.take_events(), |e| e.iter().any(|x| matches!(x, RoomEvent::Dice { .. })), Duration::from_secs(8));
-    assert!(evs.iter().any(|x| matches!(x, RoomEvent::Dice { .. })));
+    let mut h_acc = Vec::new();
+    let mut c_acc = Vec::new();
+    let _ = arm_and_roll_dice(&room, &c2, &mut h_acc, &mut c_acc);
     assert_eq!(c2.view().unwrap().phase, gws_core::Phase::Playing);
     assert_eq!(room.view().unwrap().phase, gws_core::Phase::Playing);
 
@@ -453,22 +491,53 @@ fn both_ready_triggers_synchronized_countdown_before_dice() {
     // 倒计时期间还没有 Dice 事件
     assert!(!cev.iter().any(|x| matches!(x, RoomEvent::Dice { .. })));
 
-    // 等倒计时归零：两端都收到 Dice 并进入对战
+    // 等倒计时归零：两端收到摆桌 Dice（first=2）→ 骰子摆上桌，尚未揭晓
     let cev2 = drain_until(
         &|| client.take_events(),
-        |e| e.iter().any(|x| matches!(x, RoomEvent::Dice { .. })),
+        |e| e.iter().any(|x| matches!(x, RoomEvent::Dice { first: 2, .. })),
         Duration::from_secs(8),
     );
-    assert!(cev2.iter().any(|x| matches!(x, RoomEvent::Dice { .. })));
+    assert!(cev2.iter().any(|x| matches!(x, RoomEvent::Dice { first: 2, .. })), "倒计时归零后应先把骰子摆上桌");
+    assert!(!cev2.iter().any(|x| matches!(x, RoomEvent::Dice { first, .. } if *first < 2)), "摆桌时还不应揭晓点数");
     let hev = drain_until(
         &|| room.take_events(),
-        |e| e.iter().any(|x| matches!(x, RoomEvent::Dice { .. })),
+        |e| e.iter().any(|x| matches!(x, RoomEvent::Dice { first: 2, .. })),
         Duration::from_secs(5),
     );
     let host_ready = hev
         .iter()
         .find(|x| matches!(x, RoomEvent::Ready { .. }));
     assert!(host_ready.is_some(), "主机端也应先收到 Ready 事件");
+    assert_eq!(room.view().unwrap().phase, Phase::Rolling, "摆桌后进入 Rolling，等双方各掷一次");
+
+    // 只有一方掷：还不揭晓
+    room.host_roll().expect("host roll");
+    let wait_ev = drain_until(
+        &|| client.take_events(),
+        |e| e.iter().any(|x| matches!(x, RoomEvent::DiceWait { opp: true, .. })),
+        Duration::from_secs(2),
+    );
+    assert!(wait_ev.iter().any(|x| matches!(x, RoomEvent::DiceWait { mine: false, opp: true })), "加入者应看到「对手已掷、我还没掷」");
+    assert!(!wait_ev.iter().any(|x| matches!(x, RoomEvent::Dice { first, .. } if *first < 2)), "只有一方掷了不该揭晓");
+    assert_eq!(room.view().unwrap().phase, Phase::Rolling);
+
+    // 加入者也掷 → 两端揭晓同一对骰子，进入对战
+    client.roll_dice().expect("client roll");
+    let done_c = drain_until(
+        &|| client.take_events(),
+        |e| e.iter().any(|x| matches!(x, RoomEvent::Dice { first, .. } if *first < 2)),
+        Duration::from_secs(3),
+    );
+    let done_h = drain_until(
+        &|| room.take_events(),
+        |e| e.iter().any(|x| matches!(x, RoomEvent::Dice { first, .. } if *first < 2)),
+        Duration::from_secs(3),
+    );
+    let cd = done_c.iter().rev().find_map(|x| match x { RoomEvent::Dice { a, b, first } if *first < 2 => Some((*a, *b, *first)), _ => None }).expect("client 最终骰子");
+    let hd = done_h.iter().rev().find_map(|x| match x { RoomEvent::Dice { a, b, first } if *first < 2 => Some((*a, *b, *first)), _ => None }).expect("host 最终骰子");
+    assert_eq!((cd.0, cd.1), (hd.0, hd.1), "双方看到同一对骰子");
+    assert_ne!(cd.0, cd.1, "平手自动重掷");
+    assert_eq!(cd.2, 1 - hd.2, "先手在两端视角相反");
     assert_eq!(room.view().unwrap().phase, Phase::Playing);
     assert_eq!(client.view().unwrap().phase, Phase::Playing);
 

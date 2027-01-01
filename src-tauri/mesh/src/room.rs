@@ -118,6 +118,8 @@ pub enum RoomEvent {
     OpponentDeployed,
     /// 双方就绪，开始同步准备倒计时（毫秒）。
     Ready { ms: u32 },
+    /// 掷骰阶段状态同步：`mine` = 本机是否已点「掷骰子」，`opp` = 对手是否已点。
+    DiceWait { mine: bool, opp: bool },
     Dice { a: u8, b: u8, first: u8 },
     Shot { report: ShotReport, view: SeatView, ammo: String },
     FireErr { reason: String },
@@ -213,6 +215,12 @@ struct HostState {
     host_planes: Option<Vec<Placement>>,
     client: Option<ClientLink>,
     events: Vec<RoomEvent>,
+    /// 掷骰阶段：房主已点「掷骰子」。
+    dice_host_rolled: bool,
+    /// 掷骰阶段：加入者已点「掷骰子」。
+    dice_guest_rolled: bool,
+    /// 倒计时归零后骰子已摆上桌（等待双方各点一次掷骰子）。
+    dice_armed: bool,
 }
 
 struct HostShared {
@@ -246,17 +254,57 @@ impl HostShared {
         drop_client_after_disconnect(shared, conn_id, reason);
     }
 
-    /// 倒计时线程调用：掷骰定先手（平手重掷直到分出大小）。
-    fn roll_dice_now(shared: &Arc<HostShared>) -> bool {
+    /// 倒计时归零：骰子摆上桌，等双方各点一次「掷骰子」；此时还不揭晓点数。
+    fn arm_dice(shared: &Arc<HostShared>) -> bool {
+        if shared.stop.load(Ordering::SeqCst) {
+            return false;
+        }
+        let Ok(mut st) = shared.state.lock() else { return false };
+        if st.game.phase() != Phase::Ready || st.client.is_none() {
+            return false;
+        }
+        if st.game.begin_roll().is_err() {
+            return false;
+        }
+        st.dice_armed = true;
+        st.dice_host_rolled = false;
+        st.dice_guest_rolled = false;
+        // 通知加入者：骰子摆上桌（first=2 为摆桌标记），并告知双方都还没掷
+        if let Ok(v1) = seat_view(&st.game, 1) {
+            Self::send_to_client(
+                &st,
+                RoomMsg::Dice {
+                    a: 0,
+                    b: 0,
+                    first: 2,
+                    view: v1,
+                },
+            );
+        }
+        Self::send_to_client(
+            &st,
+            RoomMsg::DiceWait {
+                host_rolled: false,
+                guest_rolled: false,
+            },
+        );
+        // 房主端自己也会收到 Dice 摆桌事件（由前端展示骰卡）
+        st.events.push(RoomEvent::Dice {
+            a: 0,
+            b: 0,
+            first: 2,
+        });
+        true
+    }
+
+    /// 双方都点过「掷骰子」后揭晓：生成一对不等的点数，归一化到各自视角，推进对局。
+    fn reveal_dice(shared: &Arc<HostShared>) -> bool {
         loop {
             if shared.stop.load(Ordering::SeqCst) {
                 return false;
             }
             let Ok(mut st) = shared.state.lock() else { return false };
-            if st.game.phase() != Phase::Ready || st.client.is_none() {
-                return false;
-            }
-            if st.game.begin_roll().is_err() {
+            if st.game.phase() != Phase::Rolling || st.client.is_none() {
                 return false;
             }
             let (a, b) = {
@@ -287,6 +335,9 @@ impl HostShared {
                             b,
                             first: norm_side(first, 0),
                         });
+                        st.dice_host_rolled = false;
+                        st.dice_guest_rolled = false;
+                        st.dice_armed = false;
                         return true;
                     }
                     return false;
@@ -295,6 +346,50 @@ impl HostShared {
                 Err(_) => return false,
             }
         }
+    }
+
+    /// 房主端点了「掷骰子」。
+    fn host_roll(shared: &Arc<HostShared>) -> bool {
+        let Ok(mut st) = shared.state.lock() else { return false };
+        if !st.dice_armed || st.dice_host_rolled {
+            return false;
+        }
+        st.dice_host_rolled = true;
+        Self::send_to_client(
+            &st,
+            RoomMsg::DiceWait {
+                host_rolled: true,
+                guest_rolled: st.dice_guest_rolled,
+            },
+        );
+        let both = st.dice_host_rolled && st.dice_guest_rolled;
+        drop(st);
+        if both {
+            Self::reveal_dice(shared);
+        }
+        true
+    }
+
+    /// 加入者端点了「掷骰子」（从 reader_loop 收到 RollDice）。
+    fn guest_roll(shared: &Arc<HostShared>) -> bool {
+        let Ok(mut st) = shared.state.lock() else { return false };
+        if !st.dice_armed || st.dice_guest_rolled {
+            return false;
+        }
+        st.dice_guest_rolled = true;
+        Self::send_to_client(
+            &st,
+            RoomMsg::DiceWait {
+                host_rolled: st.dice_host_rolled,
+                guest_rolled: true,
+            },
+        );
+        let both = st.dice_host_rolled && st.dice_guest_rolled;
+        drop(st);
+        if both {
+            Self::reveal_dice(shared);
+        }
+        true
     }
 
     /// 双方都封存且对方在场时进入「准备倒计时」：先发 `Ready{ms}`，等倒计时归零再掷骰。
@@ -318,7 +413,7 @@ impl HostShared {
                 if sh.stop.load(Ordering::SeqCst) {
                     return;
                 }
-                HostShared::roll_dice_now(&sh);
+                HostShared::arm_dice(&sh);
             });
     }
 
@@ -376,6 +471,9 @@ impl Room {
                 host_planes: None,
                 client: None,
                 events: Vec::new(),
+                dice_host_rolled: false,
+                dice_guest_rolled: false,
+                dice_armed: false,
             }),
             stop: AtomicBool::new(false),
             next_conn: AtomicU64::new(1),
@@ -495,6 +593,15 @@ impl Room {
         }
         HostShared::maybe_start(&self.shared, &mut st);
         Ok(())
+    }
+
+    /// 房主点了「掷骰子」：记录本方已掷；若加入者也已掷则揭晓点数与先手。
+    pub fn host_roll(&self) -> Result<(), String> {
+        if HostShared::host_roll(&self.shared) {
+            Ok(())
+        } else {
+            Err("当前不能掷骰（骰子尚未摆上桌或已掷过）".into())
+        }
     }
 
     /// 房主开炮（`ammo = "cannon"` 为人间大炮，其余为普通弹药名）。
@@ -745,8 +852,9 @@ fn client_loop(
                     RoomMsg::Fire { cell, ammo } => {
                         handle_client_fire(&shared, conn_id, cell, &ammo, &mut ws, &mut conn);
                     }
-                    RoomMsg::RollDice => {
-                        // 加入者表示自己也掷骰；当前掷骰自动配对，占位不处理（保留协议位）
+                    RoomMsg::RollDice { .. } => {
+                        // 加入者点了「掷骰子」；房主端记录并判定是否两端都掷完
+                        HostShared::guest_roll(&shared);
                     }
                     _ => {}
                 }
@@ -1061,6 +1169,11 @@ impl RoomClient {
         })
     }
 
+    /// 加入者点了「掷骰子」：告知房主本方已掷；房主在双方都掷完后揭晓点数。
+    pub fn roll_dice(&self) -> Result<(), String> {
+        self.send(RoomMsg::RollDice { mine: true })
+    }
+
     pub fn shutdown(&self) {
         if self.shared.stop.swap(true, Ordering::SeqCst) {
             return;
@@ -1154,6 +1267,16 @@ fn reader_loop(shared: Arc<ClientShared>, mut ws: Ws, mut conn: SecureConn, rx: 
                     RoomMsg::Dice { a, b, first, view } => {
                         st.view = view;
                         st.events.push(RoomEvent::Dice { a, b, first });
+                    }
+                    RoomMsg::DiceWait {
+                        host_rolled,
+                        guest_rolled,
+                    } => {
+                        // 加入者视角：mine = 自己（guest）是否已掷，opp = 房主是否已掷
+                        st.events.push(RoomEvent::DiceWait {
+                            mine: guest_rolled,
+                            opp: host_rolled,
+                        });
                     }
                     RoomMsg::Ready { ms } => {
                         st.events.push(RoomEvent::Ready { ms });

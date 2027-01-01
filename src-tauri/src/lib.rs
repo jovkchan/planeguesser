@@ -222,6 +222,7 @@ pub fn run() {
             netplay::room_undo,
             netplay::room_clear,
             netplay::room_seal,
+            netplay::room_roll,
             netplay::room_fire
         ])
         .run(tauri::generate_context!())

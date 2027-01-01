@@ -657,6 +657,23 @@ impl NetInner {
         Err("不在任何房间里".into())
     }
 
+    fn roll_dice(&mut self) -> Result<RoomPoll, String> {
+        let host = self
+            .room_host
+            .lock()
+            .map_err(|_| "房间状态锁失效".to_string())?
+            .clone();
+        if let Some(room) = host {
+            room.host_roll()?;
+            return self.poll_room();
+        }
+        if let Some(client) = self.room_client.clone() {
+            client.roll_dice()?;
+            return self.poll_room();
+        }
+        Err("不在任何房间里".into())
+    }
+
     fn fire(&mut self, cell: Pos, ammo: &str) -> Result<RoomPoll, String> {
         let host = self
             .room_host
@@ -973,6 +990,11 @@ pub fn room_clear(store: State<'_, NetStore>) -> Result<SeatView, String> {
 #[tauri::command]
 pub fn room_seal(store: State<'_, NetStore>) -> Result<(), String> {
     store.lock()?.seal()
+}
+
+#[tauri::command]
+pub fn room_roll(store: State<'_, NetStore>) -> Result<RoomPoll, String> {
+    store.lock()?.roll_dice()
 }
 
 #[tauri::command]

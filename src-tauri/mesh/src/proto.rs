@@ -324,8 +324,17 @@ pub enum RoomMsg {
     HostReady {
         view: SeatView,
     },
-    /// 加入者掷自己那颗骰子（仅用于让「双方各掷一颗」有真实的各自动作，主机把它们配成一对）。
-    RollDice,
+    /// 任一方点了「掷骰子」：加入者发给主机，主机再广播给加入者（`mine = true` 表示接收方已掷）。
+    /// 双方都掷完，主机才揭晓 `Dice`。
+    RollDice {
+        /// true = 接收方（加入者）已掷；false = 房主已掷。
+        mine: bool,
+    },
+    /// 主机揭晓前的状态同步：谁已经掷了骰子（`host_rolled` / `guest_rolled` 为房主视角）。
+    DiceWait {
+        host_rolled: bool,
+        guest_rolled: bool,
+    },
     Fire {
         cell: Pos,
         ammo: String,

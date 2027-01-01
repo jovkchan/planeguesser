@@ -206,3 +206,17 @@
   - `styles` 新增 `.ready-card/.rd-count/.rd-bar/.rd-timer/.turn-banner`。
 - 验证：`cargo test --workspace` 135 通过（含新增联机倒计时测试）；`cargo clippy --workspace --all-targets -- -D warnings` 零警告；`tsc --noEmit` + `npm run build` 通过；真实双机（Windows 测试实例 + 安卓平板）`wb17`：两端 Ready 出现差 < 50ms、倒计时读数逐秒一致（5·4·3·2·1）、倒计时约 5.0s、两端骰卡同时出现、自动收起后横幅互补（A「你先手」/ W「对手先手」）、开炮后回合提示（A「轮到你了」/ W「工位005回合」）；截图 `ui-shots/wb17/`；release `gongwei-kongxi.exe` 6,579,200 字节（22:14）、Android debug APK 319,304,370 字节（22:14）。
 - 备忘：Android debug APK 走 CI 构建（.github/workflows/build.yml）尚未推送本轮改动；GitHub Actions 第一次多端构建结果：Windows success / Android success（修 setup-android@v3→v4 后），macOS 仍在排队（free minutes 限制）。
+
+## 2027-01-01 23:52 · 积分改版 1/2/10（删憋屈分）+ 对战交互完善
+
+- 用户新要求（插队）：积分采用「轻伤 +1 / 重伤 +2 / 击毁 +10」、删除憋屈分。
+  - `gws-core/src/game.rs`：`GAIN_LIGHT=(1,0) / GAIN_HEAVY=(2,0) / GAIN_DESTROY=(10,0)`；`CANNON_COST=24`、`SCORE_CAP=36`（结构损伤制）；`CLASSIC_CANNON_COST=36`、`CLASSIC_SCORE_CAP=66`；`defender_gain` 字段保留但恒 0（兼容旧协议）。
+  - 测试同步：`game_rules.rs`（新增 `driver_at_cost` 夹具；3×3/空大炮断言改为不变量+一致性）、`sim_calibration.rs`（门槛 24/36 与放宽的大招频率区间）、`lib.rs`（`CANNON_COST==24`）、`proto.rs`/`room.rs`/`netplay.rs` 测试、`net/examples` 与 `net/tests` 的 `RoomAdvert` 构造。
+  - 设计文档 `docs/工位空袭_设计方案_v0.3.md` §5.5 与摘要改为 v0.6（1/2/10、24/36、无憋屈分）；`docs/工位空袭_积分重设计_v0.1.md` 头注“已部分落地（大炮形状仍 3×3，十字 5 格未实施）”。前端文案（帮助/弹药悬停/规则弹窗）同步。
+- 对战交互完善（同轮交付）：
+  - `RoomMsg::HostReady{view}`：房主先封存时加入者立刻看到「对手已准备 ✓」（`RoomEvent::OpponentDeployed`）；`Hud/步骤条` 文案统一“已准备”；部署阶段 targetHint 引导“对手已准备，等你封存机库 / 双方已就绪，准备开始！”。
+  - 联机骰子从“静默自动掷”改为「掷骰子」手动触发（双方各点一次，骰卡显示双方状态；定格后 ~0.7s 自动收起并飘「你先手 / 对手先手」并自动进对战）。
+  - 「轮到谁」：`.gs.my-turn` 根类名 → HUD 回合条金黄脉冲 + `▶ 轮到你了`，`.gs.opp-turn` → `对手思考中…`；敌方棋盘呼吸边框；回合切换飘屏 `轮到你了 ▶ / {对手} 回合`。
+  - 茶水间房间卡片带双方准备标记：`RoomAdvert` 增 `host_ready/guest_ready`（serde default 兼容旧包）；卡片段落 7 段 `code:port:players:capacity:ruleset:hr:gr`（向后兼容 5 段）；`ChatKit` 渲染 `.rc-ready`（“双方已准备/房主已准备/等待准备”）。
+  - 准备倒计时浮层改为圆形环 + 大数字 + 双方玩家状态。
+- 验证：`cargo test --workspace` 135 全绿（core 28+14+6、mesh 18+6+5、net 30+14、app 14）；`clippy --workspace --all-targets -- -D warnings` 零警告；`tsc --noEmit` + `npm run build` 通过；Windows release `gongwei-kongxi.exe` 6,585,344 字节（23:50）；已推送 `1ffd8e4` 触发 CI（run 53162005892，排队中）。本轮双机真机测（Windows+Android）因时间/网络未重跑，待下步实测。
