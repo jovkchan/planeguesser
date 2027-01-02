@@ -267,3 +267,9 @@
   - 截图文件：`D:/jovkchan/Pictures/工位空袭/战局_20270102-080037.png`（本机 release）、`战局_20270102-081619.png`（CI exe）。
 - 构建/CI：`npm run build` + `npm run tauri build -- --no-bundle` 通过；已推送 `2b60945`，CI run `53220101908` **三平台全部 success**（Windows 9,586,843 / macOS universal 13,261,804 / Android 42,129,230 字节），产物已下载（`win4`、`macos4`、`android5`）。
 - 限制：Android 平板当前不在 adb/网络（`adb devices` 空、192.168.1.8 ping 不通），本轮未重装 Android APK；待平板重新在线后 `adb uninstall com.gws.desktop` + 安装 `android5/app-universal-debug.apk`（152,172,441 字节）即可。
+
+## 2027-01-02 08:28 · CI 收尾确认
+
+- CI run `53221992801`（`75b0dea`，仅 PROJECT_STATE 文档改动）：Windows / macOS / Android **三平台全部 success**。
+- 修复代码的 CI run `53220101908`（`2b60945`）此前也已三平台 success。
+- 安卓平板仍离线（`adb devices` 空、192.168.1.8 ping 不通），Android 端 APK 尚未重装实测；等平板上线后 `adb uninstall com.gws.desktop` → `adb install android5/app-universal-debug.apk`（152,172,441 字节）。
