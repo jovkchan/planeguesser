@@ -273,3 +273,21 @@
 - CI run `53221992801`（`75b0dea`，仅 PROJECT_STATE 文档改动）：Windows / macOS / Android **三平台全部 success**。
 - 修复代码的 CI run `53220101908`（`2b60945`）此前也已三平台 success。
 - 安卓平板仍离线（`adb devices` 空、192.168.1.8 ping 不通），Android 端 APK 尚未重装实测；等平板上线后 `adb uninstall com.gws.desktop` → `adb install android5/app-universal-debug.apk`（152,172,441 字节）。
+
+## 2027-01-02 09:12 · 结算卡「复盘」按钮（缩小为小图标后看棋盘/战报再展开）
+
+- 需求：对战结束的结算卡不再只能关闭——点「复盘」后缩小为一个「复盘」小图标，可以看对战界面、翻战报进行复盘；点图标再展开结算卡。
+- 实现（`src/game/GameScreen.tsx`、`src/game.css`）：
+  - 新增 `resultMin` 状态（进入新局/换局时重置 false）。
+  - 结算卡按钮组改为 **2×2 网格**（`.mr-btns` 从 flex 改 grid，2 列）：人机 / 联机都是第一行「再来一局 / 复盘」（联机「返回茶水间 / 复盘」）、第二行「返回主页 / 截图」；「复盘」按钮紧跟主按钮（用户要求「再来一局后面，复盘」）。
+  - 点「复盘」→ `overlay.minimized`（遮罩背景透明 + `pointer-events: none` + 结算卡 `display:none`），棋盘/战报/弹药库可见可滚动；角落出现 `.result-mini`「胜/败 + 复盘」小图标（z-index 70），**放在 HUD 下方、右侧栏上方那块 248×96 空白带**（`top: 74px; right: 20px`），不遮挡棋盘/弹药库/发射按钮/HUD 按钮。
+  - 点小图标 → `setResultMin(false)` 回到结算卡。
+  - 截图按钮仍在结算卡上（展开时才可见），与 `shotHidden` 逻辑不冲突。
+- 验证（`scripts/result-review.mjs`，新增；本机 release exe 9224）：
+  - 结算卡按钮 = `['再来一局','复盘','返回主页','截图']`，两列网格（188.6px 188.6px），两行各 2 个按钮、不溢出。
+  - 点「复盘」：`minimized=true`、`pointer-events:none`、背景 `rgba(0,0,0,0)`、卡片 `display:none`、角落图标 `胜 复盘` 82×34 @ (1178,75) z=70；棋盘/战报可见、战报可滚动（`scrollTop` 到 1436 / 1703）。
+  - 遮挡检查：`ammo/fire/boards/hudChat/help/exit/score/target` 全部 `false`（不遮挡任何区域）。
+  - 点图标：结算卡恢复（430×415）、图标消失。
+  - 截图：`ui-shots/result-review/review-01-result-card.png`（4 按钮 2×2）、`review-02-minimized.png`（复盘态：棋盘/战报/图标）、`review-03-reopened.png`。
+  - 结果：`RESULT REVIEW OK`。
+- 未验证：联机结算分支的「返回茶水间 / 复盘 / 返回主页 / 截图」 2×2 布局未双机实测（结构与人机分支相同，仅按钮文案不同）；Android 平板离线未重装实测。

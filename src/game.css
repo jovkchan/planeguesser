@@ -2321,14 +2321,14 @@
 }
 
 .gs .mr-btns {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 7px;
   width: 100%;
   margin-top: 9px;
 }
 
 .gs .mr-btns button {
-  flex: 1;
   font: inherit;
   font-size: 24px;
   line-height: 1;
@@ -2353,31 +2353,62 @@
   visibility: hidden;
 }
 
-.gs .mr-note {
-  font-size: 12px;
-  line-height: 1.4;
-  color: #85755b;
-  margin-top: 8px;
+/* 结算卡收起为角落小图标：去掉遮罩、不拦截点击，可继续看棋盘 / 翻战报 */
+.gs .overlay.minimized {
+  background: transparent;
+  pointer-events: none;
 }
 
-/* 结算弹窗：截图保存结果 */
-.gs .mr-shot {
-  width: 100%;
-  margin-top: 7px;
-  padding: 4px 6px;
-  font-size: 12px;
-  line-height: 1.45;
-  text-align: left;
-  color: #235c43;
-  background: #e3efdc;
-  border: 2px solid #2f6b4f;
-  word-break: break-all;
+.gs .overlay.minimized .result-card {
+  display: none;
 }
 
-.gs .mr-shot.bad {
-  color: #8f2230;
-  background: #f8e2dc;
-  border-color: #cf3d4a;
+/* 结算卡收起后的「复盘」小图标：放在 HUD 中间偏右的空白处（不遮挡棋盘/战报/弹药库） */
+.gs .result-mini {
+  position: absolute;
+  top: 74px;
+  right: 20px;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px 4px 5px;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  background: #f5ead0;
+  border: 2px solid #07110f;
+  box-shadow: 3px 3px 0 #06100d;
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.gs .result-mini .rm-ico {
+  font-size: 16px;
+  line-height: 1;
+  border: 2px double var(--red);
+  padding: 1px 4px 2px;
+  color: var(--red);
+  transform: rotate(-3deg);
+}
+
+.gs .result-mini.lose .rm-ico {
+  color: #425468;
+  border-color: #425468;
+}
+
+.gs .result-mini .rm-label {
+  color: #544a39;
+}
+
+.gs .result-mini:hover {
+  background: var(--yellow);
+}
+
+.gs .result-mini:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
 }
 
 /* 错误提示（浮在 HUD 下方，不挤动布局） */

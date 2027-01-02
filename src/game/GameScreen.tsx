@@ -293,6 +293,8 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
   const shotBusyRef = useRef(false);
   /** 截图瞬间临时隐藏结算弹窗，只截机库/棋盘画面。 */
   const [shotHidden, setShotHidden] = useState(false);
+  /** 结算卡收起为角落小图标：可继续看棋盘、翻战报复盘；点小图标再展开。 */
+  const [resultMin, setResultMin] = useState(false);
 
   useEffect(() => {
     setShotMsg(null);
@@ -438,6 +440,7 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
     setAmmo("paper");
     setHideOwn(false);
     setTabsCollapsed(false);
+    setResultMin(false);
     setDir("up");
     setHover(null);
     setDragNose(null);
@@ -2707,7 +2710,7 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
 
         {/* ===== 浮层：结算 ===== */}
         {view.phase === "finished" ? (
-          <div className={"overlay" + (shotHidden ? " shot-hidden" : "")}>
+          <div className={"overlay" + (shotHidden ? " shot-hidden" : "") + (resultMin ? " minimized" : "")}>
             <div className="result-card paper">
               <div className={"mr-stamp " + (won ? "win" : "lose")}>{won ? "胜 利" : "失 败"}</div>
               <div className="mr-sub">{won ? "WIN · 部门团建结束" : "LOSE · 下次再战"}</div>
@@ -2748,6 +2751,9 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
                     <button className="pri" type="button" onClick={() => void leaveRoom(false)}>
                       返回茶水间
                     </button>
+                    <button type="button" title="缩小结算卡，进入复盘：查看棋盘与战报（点角落「复盘」图标可再展开结算卡）" onClick={() => setResultMin(true)}>
+                      复盘
+                    </button>
                     <button type="button" onClick={() => void leaveRoom(true)}>
                       返回主页
                     </button>
@@ -2759,6 +2765,9 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
                   <>
                     <button className="pri" type="button" onClick={() => setRunId((n) => n + 1)}>
                       再来一局
+                    </button>
+                    <button type="button" title="缩小结算卡，进入复盘：查看棋盘与战报（点角落「复盘」图标可再展开结算卡）" onClick={() => setResultMin(true)}>
+                      复盘
                     </button>
                     <button type="button" onClick={onExit}>
                       返回主页
@@ -2779,6 +2788,20 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
               </div>
             </div>
           </div>
+        ) : null}
+
+        {/* 结算卡收起后的角落小图标：点它重新展开结算卡 */}
+        {view.phase === "finished" && resultMin ? (
+          <button
+            type="button"
+            className={"result-mini " + (won ? "win" : "lose")}
+            title="展开结算卡"
+            aria-label="展开结算卡"
+            onClick={() => setResultMin(false)}
+          >
+            <span className="rm-ico">{won ? "胜" : "败"}</span>
+            <span className="rm-label">复盘</span>
+          </button>
         ) : null}
 
         {/* ===== 浮层：联机对局中断（对手离开 / 房主关房） ===== */}
