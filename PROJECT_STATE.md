@@ -300,3 +300,13 @@
 - 验证（`scripts/result-review.mjs` 增加「右侧栏适配」断言；本机 release exe 9224，结算后 80 条战报）：
   - `target`: h=57, scrollHeight=51 == clientHeight=51（不再被压扁）；`legend`: h=68, sh=62 == ch=62；`tabs` h=241；`btBody` ch=195、sh=1703 可滚动。
   - `RESULT REVIEW OK`；截图 `ui-shots/result-review/review-02-minimized.png` 目视确认「当前目标 / 图例 / 战报 / 弹药库」完整显示，战报在自身区域内滚动。
+
+## 2027-01-02 09:58 · GitHub Release v0.1.0（三端客户端下载）
+
+- 打标签 `v0.1.0`（指向 `22fe668`）推送 → 触发 CI run `53231629620`：Windows / macOS（universal） / Android / release **全部 success**。
+- Release 已发布（非 draft、非 prerelease）：https://github.com/jovkchan/planeguesser/releases/tag/v0.1.0
+  - Windows：`GongweiKongxi_0.1.0_x64-setup.exe`（2,802,667 B，NSIS 安装包）、`GongweiKongxi_0.1.0_x64_en-US.msi`（3,637,248 B）、`gongwei-kongxi.exe`（6,590,976 B，免安装）
+  - macOS（Intel+Apple Silicon 通用）：`GongweiKongxi_0.1.0_universal.dmg`（6,688,481 B）、`GongweiKongxi.app.zip`（6,583,761 B）
+  - Android（arm64-v8a）：`app-universal-debug.apk`（152,172,585 B，debug 签名可侧载）
+- 用 Releases API 更新了正文：各平台下载对照表、安装指引（含 macOS 未签名 `xattr` 处理）、本版特性、已知限制。
+- 后续发版：修改 `package.json` / `src-tauri/tauri.conf.json` 版本号 → 提交 → `git tag -a vX.Y.Z -m "..."` → `git push origin vX.Y.Z`，CI 自动构建三端并挂到 Release。
