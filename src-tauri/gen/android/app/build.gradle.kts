@@ -17,6 +17,24 @@ val tauriProperties = Properties().apply {
 android {
     compileSdk = 37
     namespace = "com.gws.desktop"
+
+    // 正式发布签名：CI 通过环境变量注入 keystore（文件路径 + 密码 + alias）。
+    // 本地没有这些环境变量时，release 构建会跳过签名配置（只出未签名包）。
+    val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
+    val ksPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+    val ksAlias = System.getenv("ANDROID_KEY_ALIAS")
+    val ksKeyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: ksPassword
+    signingConfigs {
+        if (!ksPath.isNullOrBlank() && !ksPassword.isNullOrBlank() && !ksAlias.isNullOrBlank()) {
+            create("release") {
+                storeFile = file(ksPath)
+                storePassword = ksPassword
+                keyAlias = ksAlias
+                keyPassword = ksKeyPassword
+            }
+        }
+    }
+
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
         applicationId = "com.gws.desktop"
@@ -39,6 +57,8 @@ android {
             }
         }
         getByName("release") {
+            // 有 keystore 环境变量时用正式签名；没有就保持未签名（CI 正式发布始终会注入）
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             optimization {
                enable = true
             }

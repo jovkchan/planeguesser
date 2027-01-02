@@ -46,3 +46,6 @@ dist-ssr
 *.keystore
 *.jks
 keystore.properties
+
+# Android 正式签名 keystore 与密码（绝不入库）
+/android-keystore/

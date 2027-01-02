@@ -4,6 +4,13 @@ name: Build desktop & Android
 #   - 推送到 main / 开 PR：自动构建 Windows、macOS、Android 产物
 #   - 手动：仓库 Actions 页 → Build desktop & Android → Run workflow
 #   - 打 v* 标签：额外创建一个 GitHub Release 并挂上全部安装包（需要仓库写权限，默认 GITHUB_TOKEN 即可）
+#
+# Android 正式签名：在仓库 Settings → Secrets and variables → Actions 配置：
+#   ANDROID_KEYSTORE_B64       release.keystore 的 base64（`base64 -w0 release.keystore`）
+#   ANDROID_KEYSTORE_PASSWORD  keystore 密码
+#   ANDROID_KEY_ALIAS          keystore 里的 key alias（本项目为 gongweikongxi）
+#   ANDROID_KEY_PASSWORD       key 密码（与 keystore 密码相同时可不配，默认复用）
+# 未配置时 Android job 仍会成功，但产出的是未签名 APK（无法直接安装，仅作构建冒烟）。
 on:
   push:
     branches: [main]
@@ -150,13 +157,30 @@ jobs:
         run: npm ci
 
       # 生成物 src-tauri/gen/android 已入库，这里只做编译。
-      # debug 包由 Gradle 用自动生成的 debug 证书签名，可直接 adb install / 侧载；
-      # 正式发布用的 release 签名后续通过仓库 Secrets 注入 keystore 再开启。
-      - name: Build Android APK (arm64-v8a, debug-signed)
+      # release 包由仓库 Secrets 注入的正式 keystore 签名（ANDROID_KEYSTORE_B64 / PASSWORD / KEY_ALIAS）；
+      # 若 Secrets 未配置，Gradle 会跳过签名，产出未签名 APK（构建仍会成功，但无法直接安装）。
+      - name: Decode Android release keystore
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_B64" ]; then
+            echo "::warning::ANDROID_KEYSTORE_B64 secret is not set — APK will be unsigned"
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/android-keystore"
+          printf '%s' "$ANDROID_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/android-keystore/release.keystore"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/android-keystore/release.keystore" >> "$GITHUB_ENV"
+          ls -la "$RUNNER_TEMP/android-keystore"
+
+      - name: Build Android APK (arm64-v8a, release-signed)
         env:
           NDK_HOME: ${{ steps.setup_ndk.outputs.ndk-path }}
           ANDROID_NDK_HOME: ${{ steps.setup_ndk.outputs.ndk-path }}
-        run: npx tauri android build --debug --apk --target aarch64 --ci
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: npx tauri android build --apk --target aarch64 --ci
 
       - name: Collect APK
         shell: bash
