@@ -985,6 +985,7 @@
 }
 
 .gs .target-card {
+  flex: 0 0 auto; /* 不参与收缩：战报很长时也不能被挤扁 */
   background: #0e241e;
   padding: 6px 11px 7px;
   color: var(--paper);
@@ -1021,6 +1022,7 @@
 }
 
 .gs .legend-card.slim {
+  flex: 0 0 auto; /* 图例卡不参与收缩：战报滚动区自己让位 */
   padding: 6px 7px 7px;
 }
 

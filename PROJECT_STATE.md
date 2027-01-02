@@ -291,3 +291,12 @@
   - 截图：`ui-shots/result-review/review-01-result-card.png`（4 按钮 2×2）、`review-02-minimized.png`（复盘态：棋盘/战报/图标）、`review-03-reopened.png`。
   - 结果：`RESULT REVIEW OK`。
 - 未验证：联机结算分支的「返回茶水间 / 复盘 / 返回主页 / 截图」 2×2 布局未双机实测（结构与人机分支相同，仅按钮文案不同）；Android 平板离线未重装实测。
+
+## 2027-01-02 09:22 · 战报很多时把「当前目标 / 图例」挤扁（看不到）修复
+
+- 用户反馈：战报条目多的时候会顶到上面的内容、看不到（截图显示「当前目标 / TARGET」文字被裁、「图例」只露半截，战报行被挤到页签上方）。
+- 根因：右侧栏 `.side` 是纵向 flex 容器；`.tabs-card` 为 `flex: 1 1 auto` 且内容很高（scrollHeight 1703），而 `.target-card`、`.legend-card.slim` 用的是默认 `flex: 0 1 auto`（允许收缩）→ flex 布局把「当前目标」从 50px 压到 20px、「图例」从 55px 压到 22px，内容溢出裁切。
+- 修复（`src/game.css`）：`.target-card`、`.legend-card.slim` 加 `flex: 0 0 auto`；`.tabs-card` 保持 `flex: 1 1 auto; min-height: 0; overflow: hidden`、`.bt-body` 内部 `overflow-y: auto` 自己滚动。
+- 验证（`scripts/result-review.mjs` 增加「右侧栏适配」断言；本机 release exe 9224，结算后 80 条战报）：
+  - `target`: h=57, scrollHeight=51 == clientHeight=51（不再被压扁）；`legend`: h=68, sh=62 == ch=62；`tabs` h=241；`btBody` ch=195、sh=1703 可滚动。
+  - `RESULT REVIEW OK`；截图 `ui-shots/result-review/review-02-minimized.png` 目视确认「当前目标 / 图例 / 战报 / 弹药库」完整显示，战报在自身区域内滚动。

@@ -121,6 +121,15 @@ const overlap = await ev(`(() => {
 log("图标遮挡检查:", JSON.stringify(overlap));
 assert(overlap && !overlap.ammo && !overlap.fire && !overlap.boards, "复盘图标遮挡了棋盘/弹药库/发射按钮: " + JSON.stringify(overlap));
 assert(st.boardVisible && st.logVisible && st.logCount > 0, "复盘时棋盘/战报不可见");
+// 战报很多时：目标卡 / 图例卡不能被挤扁（flex 收缩导致内容看不到）
+const sideFit = await ev(`(() => {
+  const q = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { h: Math.round(b.height), sh: e.scrollHeight, ch: e.clientHeight }; };
+  return { target: q('.target-card'), legend: q('.legend-card'), tabs: q('.tabs-card'), btBody: q('.bt-body') };
+})()`);
+log("右侧栏适配:", JSON.stringify(sideFit));
+assert(sideFit.target && sideFit.target.h >= 40 && sideFit.target.sh <= sideFit.target.ch + 1, "战报很多时「当前目标」卡被压扁: " + JSON.stringify(sideFit.target));
+assert(sideFit.legend && sideFit.legend.h >= 40 && sideFit.legend.sh <= sideFit.legend.ch + 1, "战报很多时图例卡被压扁: " + JSON.stringify(sideFit.legend));
+assert(sideFit.btBody && sideFit.btBody.sh > sideFit.btBody.ch, "战报应可滚动（内容超出）: " + JSON.stringify(sideFit.btBody));
 await p.shot("review-02-minimized");
 
 // 3) 复盘状态下战报可滚动（滚到底）
