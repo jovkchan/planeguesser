@@ -1488,31 +1488,34 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
   const ownCells: CellView[] = useMemo(() => {
     const arr: CellView[] = Array.from({ length: 100 }, () => ({}));
     if (!view) return arr;
-    if (hideOwn) return arr; // CapsLock：只留空白坐标纸
-    view.my_planes.forEach((pl, i) => {
-      const isNewest = stamp !== null && i === view.my_planes.length - 1;
-      for (const c of cellsAt(shapes, pl.placement.dir, pl.placement.nose)) {
-        if (!inBoard(c.pos)) continue;
-        const cellIdx = idx(c.pos);
-        const stamped = isNewest && stamp !== null && stamp.cells.includes(cellIdx);
-        arr[cellIdx] = {
-          ...arr[cellIdx],
-          part: c.part,
-          planeNo: c.part === "nose" ? i + 1 : null,
-          wreck: pl.destroyed,
-          ...(stamped
-            ? {
-                stamp: true,
-                stampOrder: strokeOrder(
-                  pl.placement.dir,
-                  c.pos.r - pl.placement.nose.r,
-                  c.pos.c - pl.placement.nose.c,
-                ),
-              }
-            : {}),
-        };
-      }
-    });
+    // CapsLock 隐藏：只隐去己方飞机本体，**对方命中的印记 / 来袭 / 闪格照常显示**
+    // （否则棋盘全空，看不到被打哪儿 / 被打中几发）。截图时会临时恢复完整棋盘。
+    if (!hideOwn) {
+      view.my_planes.forEach((pl, i) => {
+        const isNewest = stamp !== null && i === view.my_planes.length - 1;
+        for (const c of cellsAt(shapes, pl.placement.dir, pl.placement.nose)) {
+          if (!inBoard(c.pos)) continue;
+          const cellIdx = idx(c.pos);
+          const stamped = isNewest && stamp !== null && stamp.cells.includes(cellIdx);
+          arr[cellIdx] = {
+            ...arr[cellIdx],
+            part: c.part,
+            planeNo: c.part === "nose" ? i + 1 : null,
+            wreck: pl.destroyed,
+            ...(stamped
+              ? {
+                  stamp: true,
+                  stampOrder: strokeOrder(
+                    pl.placement.dir,
+                    c.pos.r - pl.placement.nose.r,
+                    c.pos.c - pl.placement.nose.c,
+                  ),
+                }
+              : {}),
+          };
+        }
+      });
+    }
     view.my_marks.forEach((m, i) => {
       if (m !== "unknown") arr[i] = { ...arr[i], mark: m };
     });
@@ -1711,8 +1714,11 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
     }
     shotBusyRef.current = true;
     setShotMsg(null);
-    // 先隐藏结算弹窗并等两帧渲染（+120ms 让 WebView 完成重绘），再抓纯战局画面
+    // 先隐藏结算弹窗并等两帧渲染（+120ms 让 WebView 完成重绘），再抓纯战局画面；
+    // 若当前处于 CapsLock 隐藏（只留坐标纸），截图时临时恢复完整棋盘，截完还原。
+    const wasHiding = hideOwn;
     setShotHidden(true);
+    if (wasHiding) setHideOwn(false);
     await new Promise<void>((resolve) => {
       let done = false;
       const finish = () => {
@@ -1733,6 +1739,7 @@ export default function GameScreen({ profile, ruleset, botKind, onExit, onExitHo
       setShotMsg({ text: `截图失败：${typeof e === "string" ? e : e instanceof Error ? e.message : String(e)}`, bad: true });
     } finally {
       setShotHidden(false);
+      if (wasHiding) setHideOwn(true);
       shotBusyRef.current = false;
     }
   };
