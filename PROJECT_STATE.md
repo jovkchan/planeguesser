@@ -253,3 +253,17 @@
   - CI 产物下载验证：Windows `gongwei-kongxi.exe` 6,592,000 字节 + `_x64-setup.exe` 2,802,628 + `_x64_en-US.msi` 3,641,344（启动后页面 `http://tauri.localhost/`，弹窗默认「经典制」且描述为 36/66、切结构损伤制为 24/36 —— `CI WINDOWS EXE SMOKE OK`）；Android `app-universal-debug.apk` 152,185,929 / 152,172,377 字节已卸载重装到平板并跑完整双机；上一轮 macOS universal `GongweiKongxi_0.1.0_universal.dmg` 6,682,467 + `GongweiKongxi.app.zip` 6,577,598 已下载（未在 Mac 上实跑）。
   - 本地 release `src-tauri/target/release/gongwei-kongxi.exe` 6,597,120 字节（2027-01-02 01:00，`npm run tauri build -- --no-bundle`；安装包因代理下载 wix 失败由 CI 产出）。
 - 备注：CI 的 debug APK 与本地构建 keystore 不同，覆盖安装需先卸载旧包（测试机上每次 CI 更新 APK 都需 `adb uninstall com.gws.desktop`）；Android 默认昵称每次重装会重新生成（本轮为「摸鱼达人」「周六下午」「工位003」）。
+
+## 2027-01-02 08:20 · CapsLock 隐藏修正（命中印记仍显示 + 截图恢复完整棋盘）
+
+- 用户反馈：对战中按 CapsLock 隐藏己方飞机后，对方命中的位置也屏幕全空看不见；要求“对方击中哪里都要显示”，并且结算截图时若处于隐藏状态，截图里要显示完整棋盘。
+- 根因：`GameScreen.tsx` 的 `ownCells` useMemo 里 `if (hideOwn) return arr;` 在构建数组时**先于** `view.my_marks` 写入就返回了空数组，把对方命中印记（`!` 轻伤 / `O` 重伤 / `X` 击毁 / `?` 空）和来袭/闪格特效一起吞掉。
+- 修复：
+  1. `ownCells`：只在 `!hideOwn` 时写入己方飞机本体（`view.my_planes`），`view.my_marks` 永远写入 → 隐藏时棋盘仍显示所有命中印记，只是不显示飞机轮廓/编号。
+  2. `onSaveShot`：截图前若 `hideOwn` 为 true，先 `setHideOwn(false)` 让棋盘完整渲染（同时保持 `setShotHidden(true)` 隐藏结算弹窗），等两帧+120ms 后抓图；`finally` 里恢复 `setHideOwn(true)`（截完回到隐藏状态）。
+- 验证（`scripts/hide-marks.mjs`，新增）：
+  - 本机 release exe（`hide-marks` 9224）：`HIDE MARKS OK` — 机器人命中后 `marks=3, plane=30`；按 CapsLock 后 `plane=0, marks=3`（印记保留、棋盘不全空）；再按恢复 `plane=30`；结算时仍隐藏（`plane=0`）；点截图保存 PNG（战局_20270102-080037.png，195,470 字节）；**截图文件里己方棋盘完整显示 3 架飞机**（PIL 采样暖色像素 36.5%）；截完恢复隐藏（`plane=0`）。
+  - CI 构建的 Windows exe（`win4/gongwei-kongxi.exe` 6,592,000 字节，run 53220101908 commit 2b60945，9225）：`HIDE MARKS OK` — `marks=3, plane=30 → 隐藏 plane=0, marks=3 → 显示 plane=30 → 截图（战局_20270102-081619.png 201,095 字节）→ 截后 plane=0`；截图目视确认己方机库 3 架完整显示、结算弹窗已隐藏。
+  - 截图文件：`D:/jovkchan/Pictures/工位空袭/战局_20270102-080037.png`（本机 release）、`战局_20270102-081619.png`（CI exe）。
+- 构建/CI：`npm run build` + `npm run tauri build -- --no-bundle` 通过；已推送 `2b60945`，CI run `53220101908` **三平台全部 success**（Windows 9,586,843 / macOS universal 13,261,804 / Android 42,129,230 字节），产物已下载（`win4`、`macos4`、`android5`）。
+- 限制：Android 平板当前不在 adb/网络（`adb devices` 空、192.168.1.8 ping 不通），本轮未重装 Android APK；待平板重新在线后 `adb uninstall com.gws.desktop` + 安装 `android5/app-universal-debug.apk`（152,172,441 字节）即可。
